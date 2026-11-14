@@ -41,6 +41,15 @@ const UpgradeName_v0_7_1 = "v0.7.1"
 // the consensus-params enable height.
 const UpgradeName_v0_7_2 = "v0.7.2"
 
+// UpgradeName_v0_7_5 is a coordination boundary for cosmos/evm v0.7.5.
+//
+// The release changes how transactions execute (the Osaka EVM rules become
+// active, including the 16,777,216 per-transaction gas cap), so a validator on
+// the new binary and one on the old binary can compute different results for
+// the same block. Every validator therefore has to switch on the same height.
+// No store keys change and no params gained fields.
+const UpgradeName_v0_7_5 = "v0.7.5"
+
 // UpgradeName is the current upgrade (for store upgrades)
 const UpgradeName = UpgradeName_v0_7_2
 
@@ -288,6 +297,26 @@ func (app *EVMD) RegisterUpgradeHandlers() {
 			}
 
 			sdkCtx.Logger().Info("EpixChain v0.7.2 upgrade complete")
+			return vm, nil
+		},
+	)
+
+	// Migrations-only: no store keys change and no params gained fields. The
+	// boundary exists purely so every validator switches EVM execution rules on
+	// the same block (see UpgradeName_v0_7_5).
+	app.UpgradeKeeper.SetUpgradeHandler(
+		UpgradeName_v0_7_5,
+		func(ctx context.Context, _ upgradetypes.Plan, fromVM module.VersionMap) (module.VersionMap, error) {
+			sdkCtx := sdk.UnwrapSDKContext(ctx)
+			sdkCtx.Logger().Info("Starting EpixChain v0.7.4 -> v0.7.5 upgrade (cosmos/evm v0.7.5)...")
+			sdkCtx.Logger().Info("- Osaka EVM rules active from this block")
+
+			vm, err := app.ModuleManager.RunMigrations(ctx, app.Configurator(), fromVM)
+			if err != nil {
+				return nil, err
+			}
+
+			sdkCtx.Logger().Info("EpixChain v0.7.5 upgrade complete")
 			return vm, nil
 		},
 	)
