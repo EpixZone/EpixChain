@@ -1,13 +1,13 @@
 # EpixChain
 
-**A high-performance EVM-compatible blockchain built on Cosmos SDK with custom tokenomics and advanced DeFi features.**
+**A high-performance EVM-compatible blockchain built on Cosmos SDK with a custom coin emission model and advanced DeFi features.**
 
 EpixChain is a specialized blockchain that combines the power of the Cosmos SDK with full Ethereum Virtual Machine (EVM) compatibility, featuring a unique dynamic minting system and comprehensive DeFi infrastructure.
 
 > Built on [Cosmos EVM](https://github.com/cosmos/evm) - a plug-and-play solution that adds EVM compatibility and customizability to Cosmos SDK chains. Cosmos EVM is used by Ondo, Mezo, Mantra, XRP sidechain, Telegram Application Chain (TAC), Stable, and others.
 ## 🌟 Key Features
 
-- **🔥 Dynamic Token Emission**: Custom EpixMint module with 25% annual reduction reaching 42B EPIX max supply over 20 years
+- **🔥 Dynamic Coin Emission**: Custom EpixMint module with 25% annual reduction reaching 42B EPIX max supply over 20 years
 - **⚡ EVM Compatibility**: Full Ethereum compatibility with native Cosmos SDK integration
 - **🌉 IBC Integration**: Seamless cross-chain transfers and interoperability
 - **💰 Native DeFi**: Built-in staking, governance, and wrapped token functionality
@@ -21,7 +21,7 @@ EpixChain is a specialized blockchain that combines the power of the Cosmos SDK 
 | **Mainnet** | 1916 | `https://rpc.epixchain.com` | `https://api.epixchain.com` |
 | **Testnet** | 1917 | `http://localhost:8545` | `http://localhost:1317` |
 
-## 💎 EPIX Token
+## 💎 EPIX Coin
 
 - **Base Denomination**: `aepix` (1 EPIX = 10^18 aepix)
 - **Display Denomination**: `epix`
@@ -44,11 +44,11 @@ EpixChain comes with a comprehensive set of predeployed contracts for enhanced f
 | **Safe Singleton Factory** | `0x914d7Fec6aaC8cd542e72Bca78B30650d45643d7` | Safe wallet deployment factory |
 | **EIP-2935 History Storage** | `0x0aae40965e6800cd9b1f4b05ff21581047e3f91e` | Block hash history storage |
 
-### 🪙 Native Token Contracts
+### 🪙 Native Coin Contracts
 
 | Contract | Address | Description |
 |----------|---------|-------------|
-| **Native EPIX Token** | `0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE` | Native EPIX token precompile |
+| **Native EPIX Coin** | `0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE` | Native EPIX coin precompile |
 | **WEPIX (Wrapped EPIX)** | `0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2` | Wrapped EPIX for DeFi compatibility |
 
 ### ⚙️ Cosmos Module Precompiles
@@ -59,7 +59,7 @@ EpixChain provides native access to Cosmos SDK modules through EVM precompiles:
 |--------|----------|--------|
 | **Distribution** | Staking rewards & delegation management | ✅ Active |
 | **Staking** | Validator operations & delegations | ✅ Active |
-| **Bank** | Token transfers & balances | ✅ Active |
+| **Bank** | Coin transfers & balances | ✅ Active |
 | **Governance** | Proposal voting & authorization | ✅ Active |
 | **IBC Transfer** | Cross-chain asset transfers | ✅ Active |
 | **EVM** | Smart contract execution | ✅ Active (10 precompiles) |
@@ -111,9 +111,9 @@ Add EpixChain to EVM Wallet (MetaMask):
 
 ## 🏗️ EpixMint Module
 
-EpixChain features a custom minting module with dynamic token emission:
+EpixChain features a custom minting module with dynamic coin emission:
 
-### Tokenomics Overview
+### Emission Overview
 
 - **Initial Emission**: 10.527 billion EPIX in Year 1
 - **Annual Reduction**: 25% per year
@@ -140,11 +140,11 @@ EpixChain features a custom minting module with dynamic token emission:
 
 ### 🔄 Automatic Block Time Adjustment
 
-EpixMint automatically adjusts token emission when block times change - **no manual intervention required!**
+EpixMint automatically adjusts coin emission when block times change - **no manual intervention required!**
 
 **How it works:**
 - Monitors actual block production times (averages last 100 blocks)
-- Automatically recalculates tokens per block to maintain annual emission targets
+- Automatically recalculates EPIX per block to maintain annual emission targets
 - Seamlessly handles governance-driven block time changes
 
 **Example: 6 seconds → 2 seconds**
@@ -154,7 +154,7 @@ After:  2s blocks = 15.8M blocks/year → 667 EPIX per block
 Result: Same 10.527B EPIX annual emission maintained
 ```
 
-This ensures consistent tokenomics regardless of consensus parameter changes.
+This ensures a consistent emission schedule regardless of consensus parameter changes.
 
 ## 🏛️ Governance
 
@@ -176,7 +176,7 @@ Verify all deployed contracts are active on your network:
 
 The verification script checks:
 - ✅ Infrastructure contract bytecode and functionality
-- ✅ Native token precompile activation
+- ✅ Native EPIX coin precompile activation
 - ✅ Cosmos module REST API accessibility
 - ✅ EVM precompile configuration
 - ✅ WEPIX deployment and token pair registration
