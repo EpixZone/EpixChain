@@ -21,6 +21,8 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: bufbuild/buf-setup-action@v1.50.0
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
       # Push Cosmos EVM protos to the Buf Schema Registry
       - uses: bufbuild/buf-push-action@v1.2.0
         with:
