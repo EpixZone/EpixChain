@@ -40,6 +40,9 @@ service Msg {
   rpc AttestStateDigest(MsgAttestStateDigest) returns (MsgAttestStateDigestResponse);
   // SetPrimaryName sets the primary name for an address.
   rpc SetPrimaryName(MsgSetPrimaryName) returns (MsgSetPrimaryNameResponse);
+  // SetRlnCommitment sets or clears the RLN membership commitment of an
+  // active linked identity.
+  rpc SetRlnCommitment(MsgSetRlnCommitment) returns (MsgSetRlnCommitmentResponse);
 }
 
 // MsgRegisterName registers a name under a TLD.
@@ -201,3 +204,21 @@ message MsgSetPrimaryName {
 }
 
 message MsgSetPrimaryNameResponse {}
+
+// MsgSetRlnCommitment sets (or, with an empty commitment, clears) the RLN
+// membership commitment of an active linked identity of a name. Only the
+// name's owner may send it. A commitment belongs to at most one identity.
+message MsgSetRlnCommitment {
+  option (cosmos.msg.v1.signer) = "owner";
+  option (amino.name) = "cosmos/evm/x/xid/MsgSetRlnCommitment";
+
+  string owner = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  string name = 2;
+  string tld = 3;
+  // address is the linked identity's address.
+  string address = 4;
+  // commitment is 64 lowercase hex characters, a BN254 scalar field element.
+  string commitment = 5;
+}
+
+message MsgSetRlnCommitmentResponse {}

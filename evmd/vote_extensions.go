@@ -10,6 +10,7 @@ import (
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	stakingtypes "github.com/cosmos/cosmos-sdk/x/staking/types"
 
+	vrftypes "github.com/cosmos/evm/x/vrf/types"
 	xidtypes "github.com/cosmos/evm/x/xid/types"
 )
 
@@ -40,6 +41,13 @@ func (app *EVMD) extendVoteHandler() sdk.ExtendVoteHandler {
 			BlockTime: req.Time.Unix(),
 			Digest:    sd.Digest,
 		}
+		// The latest VRF beacon rides along, signed with the rest of the
+		// extension by CometBFT, so a light client can prove a beacon from the
+		// extensions the next block carries.
+		if beacon, found := app.VRFKeeper.GetLatestBeacon(ctx); found {
+			ext.VrfBeacon = beacon.Beacon
+			ext.VrfBeaconHeight = beacon.Height
+		}
 		bz, err := ext.Marshal()
 		if err != nil {
 			return empty, nil
@@ -68,8 +76,25 @@ func (app *EVMD) verifyVoteExtensionHandler() sdk.VerifyVoteExtensionHandler {
 		if sd, found := app.XIDKeeper.GetStateDigest(ctx); !found || ext.Digest != sd.Digest {
 			return reject, nil
 		}
+		// A beacon, when present, must be this chain's latest one. An
+		// extension without one (a validator on an older binary) is still
+		// accepted, so a rolling upgrade keeps every vote.
+		latest, found := app.VRFKeeper.GetLatestBeacon(ctx)
+		if !vrfBeaconAcceptable(ext, latest, found) {
+			return reject, nil
+		}
 		return accept, nil
 	}
+}
+
+// vrfBeaconAcceptable reports whether an extension's VRF beacon may be
+// accepted: absent (a validator on an older binary, or x/vrf disabled), or
+// exactly the chain's latest beacon and its height.
+func vrfBeaconAcceptable(ext xidtypes.AttestationVoteExtension, latest vrftypes.RandomBeacon, found bool) bool {
+	if ext.VrfBeacon == "" && ext.VrfBeaconHeight == 0 {
+		return true
+	}
+	return found && ext.VrfBeacon == latest.Beacon && ext.VrfBeaconHeight == latest.Height
 }
 
 // prepareProposalWithVoteExts wraps the EVM mempool's PrepareProposal, prepending

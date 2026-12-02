@@ -3,11 +3,13 @@ package keeper
 import (
 	"context"
 	"encoding/hex"
+	"encoding/json"
 
 	"github.com/cosmos/evm/x/xid/types"
 
 	errorsmod "cosmossdk.io/errors"
 
+	prefix "github.com/cosmos/cosmos-sdk/store/v2/prefix"
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	"github.com/cosmos/cosmos-sdk/types/query"
 )
@@ -192,6 +194,40 @@ func (k Keeper) ListAllNames(goCtx context.Context, req *types.QueryListAllNames
 	}
 
 	return &types.QueryListAllNamesResponse{Names: names, Pagination: pageRes}, nil
+}
+
+// RlnRoster lists the RLN roster: every active linked identity's commitment,
+// in commitment order, paginated like ListAllNames.
+func (k Keeper) RlnRoster(goCtx context.Context, req *types.QueryRlnRosterRequest) (*types.QueryRlnRosterResponse, error) {
+	if req == nil {
+		return nil, errorsmod.Wrap(types.ErrInvalidRlnCommitment, "empty request")
+	}
+	ctx := sdk.UnwrapSDKContext(goCtx)
+	pageReq := req.Pagination
+	if pageReq == nil {
+		pageReq = &query.PageRequest{Limit: maxPageSize}
+	} else if pageReq.Limit == 0 || pageReq.Limit > maxPageSize {
+		pageReq.Limit = maxPageSize
+	}
+	store := prefix.NewStore(ctx.KVStore(k.storeKey), types.RlnCommitmentPrefix())
+	var entries []types.RlnRosterEntry
+	pageRes, err := query.Paginate(store, pageReq, func(key, value []byte) error {
+		var holder rlnCommitmentEntry
+		if err := json.Unmarshal(value, &holder); err != nil {
+			return nil // skip malformed entries
+		}
+		entries = append(entries, types.RlnRosterEntry{
+			Commitment: string(key),
+			Name:       holder.Name,
+			Tld:        holder.Tld,
+			Address:    holder.Address,
+		})
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &types.QueryRlnRosterResponse{Entries: entries, Pagination: pageRes}, nil
 }
 
 // Params returns the module parameters

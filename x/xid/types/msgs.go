@@ -245,7 +245,30 @@ func (msg *MsgLinkIdentity) ValidateBasic() error {
 	if msg.Identity.Address == "" {
 		return ErrInvalidIdentity.Wrap("identity address cannot be empty")
 	}
-	return nil
+	return ValidateRlnCommitment(msg.Identity.RlnCommitment)
+}
+
+// GetSigners returns the expected signers for MsgSetRlnCommitment.
+func (msg *MsgSetRlnCommitment) GetSigners() []sdk.AccAddress {
+	signer, _ := sdk.AccAddressFromBech32(msg.Owner)
+	return []sdk.AccAddress{signer}
+}
+
+// ValidateBasic performs stateless validation for MsgSetRlnCommitment.
+func (msg *MsgSetRlnCommitment) ValidateBasic() error {
+	if _, err := sdk.AccAddressFromBech32(msg.Owner); err != nil {
+		return err
+	}
+	if err := ValidateName(msg.Name); err != nil {
+		return err
+	}
+	if err := ValidateTLD(msg.Tld); err != nil {
+		return err
+	}
+	if msg.Address == "" {
+		return ErrInvalidIdentity.Wrap("identity address cannot be empty")
+	}
+	return ValidateRlnCommitment(msg.Commitment)
 }
 
 // GetSigners returns the expected signers for MsgUnlinkIdentity.

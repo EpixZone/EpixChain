@@ -88,6 +88,13 @@ message LinkedIdentity {
   uint64 revoked_at = 5;
   // revoked_at_time is the unix timestamp (seconds) when this identity was revoked (0 if active)
   int64 revoked_at_time = 6;
+  // rln_commitment is the identity's RLN membership commitment: a BN254
+  // scalar field element as 64 lowercase hex characters (big-endian), or
+  // empty. Every active identity's commitment is a member of the network-wide
+  // RLN roster that EpixNet nodes use to rate-limit anonymous channel posts
+  // without learning which identity posted. Part of the attested xID state
+  // digest, so every node derives the same roster.
+  string rln_commitment = 7;
 }
 
 // StateDigest represents a deterministic hash of all xID state.
@@ -141,4 +148,11 @@ message AttestationVoteExtension {
   string validator_cons_addr = 4;
   string ed25519_pubkey = 5;
   string signature = 6;
+  // vrf_beacon is the latest x/vrf random beacon (hex) when the extension was
+  // made, and vrf_beacon_height its height. Signed with the rest of the
+  // extension by the validator's consensus key, so a light client can prove a
+  // beacon from the vote extensions a block carries instead of trusting the
+  // RPC endpoint that served it. Empty when x/vrf is disabled.
+  string vrf_beacon = 7;
+  uint64 vrf_beacon_height = 8;
 }

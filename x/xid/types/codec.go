@@ -30,6 +30,7 @@ func RegisterLegacyAminoCodec(cdc *codec.LegacyAmino) {
 	cdc.RegisterConcrete(&MsgUpdateContentRoot{}, "cosmos/evm/x/xid/MsgUpdateContentRoot", nil)
 	cdc.RegisterConcrete(&MsgAttestStateDigest{}, "cosmos/evm/x/xid/MsgAttestStateDigest", nil)
 	cdc.RegisterConcrete(&MsgSetPrimaryName{}, "cosmos/evm/x/xid/MsgSetPrimaryName", nil)
+	cdc.RegisterConcrete(&MsgSetRlnCommitment{}, "cosmos/evm/x/xid/MsgSetRlnCommitment", nil)
 }
 
 // RegisterInterfaces registers the xid module interface types
@@ -48,6 +49,7 @@ func RegisterInterfaces(registry cdctypes.InterfaceRegistry) {
 		&MsgUpdateContentRoot{},
 		&MsgAttestStateDigest{},
 		&MsgSetPrimaryName{},
+		&MsgSetRlnCommitment{},
 	)
 
 	msgservice.RegisterMsgServiceDesc(registry, &_Msg_serviceDesc)
