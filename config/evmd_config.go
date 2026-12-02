@@ -137,8 +137,10 @@ const TopHoldersConfigTemplate = `
 
 [topholders]
 
-# Enable defines if the TopHolders module should be enabled.
-# When enabled, provides REST API endpoints for querying top token holders.
+# Enable defines if the TopHolders rich list should be served by this node.
+# When enabled, provides gRPC and REST endpoints for querying top token holders.
+# The list is rebuilt every minute from committed state, outside block
+# execution, so enabling it never affects consensus or the app hash.
 # Default: false (disabled by default for backward compatibility)
 enable = {{ .TopHolders.Enable }}
 `

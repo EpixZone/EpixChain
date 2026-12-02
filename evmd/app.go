@@ -1,6 +1,7 @@
 package evmd
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -210,7 +211,9 @@ type EVMD struct {
 	Erc20Keeper       erc20keeper.Keeper
 	EpixMintKeeper    epixmintkeeper.Keeper
 	TopHoldersKeeper  topholderskeeper.Keeper // Optional: only initialized if enabled in config
-	topHoldersEnabled bool                    // Track if TopHolders module is enabled
+	topHoldersEnabled bool                    // Track if TopHolders is enabled (node-local, never in consensus)
+	topHoldersStop    context.CancelFunc      // stops the TopHolders cache refresher
+	topHoldersDone    chan struct{}           // closed once the refresher has exited
 	XIDKeeper         xidkeeper.Keeper
 	VRFKeeper         vrfkeeper.Keeper
 	EVMMempool        sdkmempool.ExtMempool
@@ -504,9 +507,13 @@ func NewExampleApp(
 		authtypes.NewModuleAddress(govtypes.ModuleName).String(),
 	)
 
-	// Set up TopHolders keeper in memory-only mode (nil store keys).
-	// Cache is held in a global variable and rebuilt each block from BeginBlocker.
-	// This avoids affecting the app hash so RPC nodes can enable it independently.
+	// Set up TopHolders keeper in memory-only mode (nil store keys). It is NOT
+	// added to the ModuleManager: topholders.enable is a per-node app.toml
+	// setting, so anything it ran in consensus (BeginBlock, InitGenesis, an
+	// entry in the upgrade module's version map) would give the nodes that
+	// enable it a different app hash. The cache is rebuilt off the block path
+	// from committed state (startTopHoldersRefresher) and the query service is
+	// registered directly on the gRPC query router below.
 	app.topHoldersEnabled = topHoldersEnabled
 	if topHoldersEnabled {
 		app.TopHoldersKeeper = topholderskeeper.NewKeeper(
@@ -687,11 +694,6 @@ func NewExampleApp(
 		vrf.NewAppModule(app.VRFKeeper),
 	}
 
-	// Conditionally add TopHolders module if enabled
-	if topHoldersEnabled {
-		modules = append(modules, topholders.NewAppModule(&app.TopHoldersKeeper))
-	}
-
 	app.ModuleManager = module.NewManager(modules...)
 
 	// BasicModuleManager defines the module BasicManager which is in charge of setting up basic,
@@ -707,12 +709,6 @@ func NewExampleApp(
 			},
 		),
 		ibctransfertypes.ModuleName: transfer.AppModuleBasic{},
-	}
-
-	// Conditionally add TopHolders module basic if enabled
-	if topHoldersEnabled {
-		basicModuleOverrides[topholderstypes.ModuleName] = topholders.AppModuleBasic{}
-		logger.Info("TopHolders module added to BasicModuleManager", "module", topholderstypes.ModuleName)
 	}
 
 	app.BasicModuleManager = module.NewBasicManagerFromManager(
@@ -738,15 +734,7 @@ func NewExampleApp(
 	// Build BeginBlockers order
 	beginBlockers := []string{
 		epixminttypes.ModuleName, // Custom mint module
-	}
 
-	// Conditionally add TopHolders module to BeginBlockers if enabled
-	if topHoldersEnabled {
-		beginBlockers = append(beginBlockers, topholderstypes.ModuleName)
-	}
-
-	// Add remaining modules
-	beginBlockers = append(beginBlockers,
 		// IBC modules
 		ibcexported.ModuleName, ibctransfertypes.ModuleName,
 
@@ -763,7 +751,7 @@ func NewExampleApp(
 		vestingtypes.ModuleName,
 		xidtypes.ModuleName,
 		vrftypes.ModuleName,
-	)
+	}
 
 	app.ModuleManager.SetOrderBeginBlockers(beginBlockers...)
 
@@ -783,21 +771,12 @@ func NewExampleApp(
 		ibcexported.ModuleName, ibctransfertypes.ModuleName,
 		distrtypes.ModuleName,
 		slashingtypes.ModuleName, epixminttypes.ModuleName,
-	}
-
-	// Conditionally add TopHolders module to EndBlockers if enabled
-	if topHoldersEnabled {
-		endBlockers = append(endBlockers, topholderstypes.ModuleName)
-	}
-
-	// Add remaining modules
-	endBlockers = append(endBlockers,
 		genutiltypes.ModuleName, evidencetypes.ModuleName, authz.ModuleName,
 		feegrant.ModuleName, upgradetypes.ModuleName, consensusparamtypes.ModuleName,
 		vestingtypes.ModuleName,
 		xidtypes.ModuleName,
 		vrftypes.ModuleName,
-	)
+	}
 
 	app.ModuleManager.SetOrderEndBlockers(endBlockers...)
 
@@ -819,19 +798,10 @@ func NewExampleApp(
 		erc20types.ModuleName,
 		xidtypes.ModuleName,
 		vrftypes.ModuleName,
-	}
-
-	// Conditionally add TopHolders module to genesis order if enabled
-	if topHoldersEnabled {
-		genesisModuleOrder = append(genesisModuleOrder, topholderstypes.ModuleName)
-	}
-
-	// Add remaining modules
-	genesisModuleOrder = append(genesisModuleOrder,
 		ibctransfertypes.ModuleName,
 		genutiltypes.ModuleName, evidencetypes.ModuleName, authz.ModuleName,
 		feegrant.ModuleName, upgradetypes.ModuleName, vestingtypes.ModuleName,
-	)
+	}
 	app.ModuleManager.SetOrderInitGenesis(genesisModuleOrder...)
 	app.ModuleManager.SetOrderExportGenesis(genesisModuleOrder...)
 
@@ -841,6 +811,9 @@ func NewExampleApp(
 	app.configurator = module.NewConfigurator(app.appCodec, app.MsgServiceRouter(), app.GRPCQueryRouter())
 	if err = app.ModuleManager.RegisterServices(app.configurator); err != nil {
 		panic(fmt.Sprintf("failed to register services in module manager: %s", err.Error()))
+	}
+	if app.topHoldersEnabled {
+		topholderstypes.RegisterQueryServer(app.GRPCQueryRouter(), &app.TopHoldersKeeper)
 	}
 
 	// RegisterUpgradeHandlers is used for registering any on-chain upgrades.
@@ -941,6 +914,10 @@ func NewExampleApp(
 
 		// set global evm variables from KV store
 		vmModule.HydrateGlobals(ctx)
+
+		if app.topHoldersEnabled {
+			app.startTopHoldersRefresher()
+		}
 	}
 
 	vmrunner.SetRunner(bApp, txnrunner.NewSTMRunner(
@@ -1126,6 +1103,13 @@ func (app *EVMD) RegisterAPIRoutes(apiSvr *api.Server, apiConfig config.APIConfi
 	// Register grpc-gateway routes for all modules.
 	app.BasicModuleManager.RegisterGRPCGatewayRoutes(clientCtx, apiSvr.GRPCGatewayRouter)
 
+	// TopHolders is not a module (see NewExampleApp), so its routes are added here.
+	if app.topHoldersEnabled {
+		if err := topholders.RegisterGRPCGatewayRoutes(clientCtx, apiSvr.GRPCGatewayRouter); err != nil {
+			panic(err)
+		}
+	}
+
 	// Register bank supply proxy for aepix/epix denom
 	RegisterBankSupplyProxy(apiSvr.Router, clientCtx)
 
@@ -1261,6 +1245,8 @@ func (app *EVMD) GetTxConfig() client.TxConfig {
 
 // Close unsubscribes from the CometBFT event bus (if set) and closes the mempool and underlying BaseApp.
 func (app *EVMD) Close() error {
+	app.stopTopHoldersRefresher()
+
 	var err error
 	if m, ok := app.EVMMempool.(*evmmempool.Mempool); ok && m != nil {
 		app.Logger().Info("Shutting down mempool")
