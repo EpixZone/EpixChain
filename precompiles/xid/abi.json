@@ -503,6 +503,11 @@
         "internalType": "string",
         "name": "label",
         "type": "string"
+      },
+      {
+        "internalType": "string",
+        "name": "rlnCommitment",
+        "type": "string"
       }
     ],
     "name": "linkIdentity",

@@ -217,7 +217,8 @@ message MsgSetRlnCommitment {
   string tld = 3;
   // address is the linked identity's address.
   string address = 4;
-  // commitment is 64 lowercase hex characters, a BN254 scalar field element.
+  // commitment is 64 lowercase hex characters, a BN254 scalar field element
+  // in its 32-byte little-endian encoding (empty clears it).
   string commitment = 5;
 }
 

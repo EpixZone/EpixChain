@@ -313,8 +313,8 @@ func (p Precompile) LinkIdentity(
 	method *abi.Method,
 	args []interface{},
 ) ([]byte, error) {
-	if len(args) != 4 {
-		return nil, fmt.Errorf("expected 4 arguments, got %d", len(args))
+	if len(args) != 5 {
+		return nil, fmt.Errorf("expected 5 arguments, got %d", len(args))
 	}
 
 	name, ok := args[0].(string)
@@ -333,14 +333,21 @@ func (p Precompile) LinkIdentity(
 	if !ok {
 		return nil, fmt.Errorf("invalid argument type for label: %T", args[3])
 	}
+	// The identity's RLN commitment, or "" for none. Linking an address that
+	// is already linked to this name replaces its commitment, so "" clears it.
+	rlnCommitment, ok := args[4].(string)
+	if !ok {
+		return nil, fmt.Errorf("invalid argument type for rlnCommitment: %T", args[4])
+	}
 
 	caller := contract.Caller()
 	callerAddr := sdk.AccAddress(caller.Bytes())
 	name, tld = types.NormalizeName(name), types.NormalizeTLD(tld)
 
 	identity := types.LinkedIdentity{
-		Address: identityAddress,
-		Label:   label,
+		Address:       identityAddress,
+		Label:         label,
+		RlnCommitment: rlnCommitment,
 	}
 	msg := &types.MsgLinkIdentity{Owner: callerAddr.String(), Name: name, Tld: tld, Identity: identity}
 	if err := msg.ValidateBasic(); err != nil {

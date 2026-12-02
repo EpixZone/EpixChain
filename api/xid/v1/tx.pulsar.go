@@ -14202,7 +14202,8 @@ type MsgSetRlnCommitment struct {
 	Tld   string `protobuf:"bytes,3,opt,name=tld,proto3" json:"tld,omitempty"`
 	// address is the linked identity's address.
 	Address string `protobuf:"bytes,4,opt,name=address,proto3" json:"address,omitempty"`
-	// commitment is 64 lowercase hex characters, a BN254 scalar field element.
+	// commitment is 64 lowercase hex characters, a BN254 scalar field element
+	// in its 32-byte little-endian encoding (empty clears it).
 	Commitment string `protobuf:"bytes,5,opt,name=commitment,proto3" json:"commitment,omitempty"`
 }
 

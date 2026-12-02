@@ -56,7 +56,9 @@ func (s *RlnRosterTestSuite) roster() []types.RlnRosterEntry {
 }
 
 func (s *RlnRosterTestSuite) TestCommitmentFormat() {
-	modulus := "30644e72e131a029b85045b68181585d2833e84879b9709143e1f593f0000001"
+	// The BN254 scalar modulus, as 32 little-endian bytes in hex.
+	modulus := "010000f093f5e1439170b97948e833285d588181b64550b829a031e1724e6430"
+	modulusMinusOne := "000000f093f5e1439170b97948e833285d588181b64550b829a031e1724e6430"
 	for _, bad := range []string{
 		"abc",                   // too short
 		strings.Repeat("0", 64), // zero
@@ -69,7 +71,10 @@ func (s *RlnRosterTestSuite) TestCommitmentFormat() {
 	}
 	s.Require().NoError(types.ValidateRlnCommitment(""))
 	s.Require().NoError(types.ValidateRlnCommitment(commitment("1")))
-	s.Require().NoError(types.ValidateRlnCommitment("30644e72e131a029b85045b68181585d2833e84879b9709143e1f593f0000000"))
+	s.Require().NoError(types.ValidateRlnCommitment(modulusMinusOne))
+	// A little-endian element whose first (lowest) byte is above the
+	// modulus' top byte: read big-endian it would be refused.
+	s.Require().NoError(types.ValidateRlnCommitment("f2c1e5a8c1d1b0c8c7a3f3f8a9b2c4d6e8f0a1b2c3d4e5f60718293a4b5c6d0e"))
 }
 
 func (s *RlnRosterTestSuite) TestLinkCarriesACommitmentIntoTheRoster() {
