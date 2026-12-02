@@ -214,21 +214,3 @@ func (k *Keeper) getStore(ctx context.Context) storetypes.KVStore {
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
 	return sdkCtx.KVStore(k.storeKey)
 }
-
-// ShouldUpdateCache determines if the cache should be updated based on time elapsed
-func (k *Keeper) ShouldUpdateCache() bool {
-	if k.IsUpdating() {
-		return false
-	}
-
-	lastUpdate := k.GetLastUpdateTime()
-	return time.Since(lastUpdate) > 10*time.Minute
-}
-
-// BeginBlocker is called at the beginning of every block
-func (k *Keeper) BeginBlocker(ctx context.Context) error {
-	if err := k.UpdateCache(ctx); err != nil {
-		k.logger.Error("failed to update top holders cache", "error", err)
-	}
-	return nil
-}
