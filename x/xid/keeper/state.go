@@ -414,6 +414,13 @@ func (k Keeper) SetLinkedIdentityEntry(ctx sdk.Context, tld, name string, identi
 		}
 	}
 
+	if err := types.ValidateRlnCommitment(identity.RlnCommitment); err != nil {
+		return err
+	}
+	if err := k.claimRlnCommitment(ctx, tld, name, identity.Address, identity.RlnCommitment); err != nil {
+		return err
+	}
+
 	identity.AddedAt = uint64(ctx.BlockHeight()) //nolint:gosec // G115
 	identity.Active = true
 	identity.RevokedAt = 0
@@ -461,10 +468,90 @@ func (k Keeper) RevokeLinkedIdentityEntry(ctx sdk.Context, tld, name, address st
 	identity.Active = false
 	identity.RevokedAt = uint64(ctx.BlockHeight()) //nolint:gosec // G115
 	identity.RevokedAtTime = ctx.BlockTime().Unix()
+	// A revoked identity leaves the RLN roster: its commitment is released.
+	if identity.RlnCommitment != "" {
+		store.Delete(types.RlnCommitmentKey(identity.RlnCommitment))
+		identity.RlnCommitment = ""
+	}
 
 	updated, _ := json.Marshal(identity)
 	store.Set(key, updated)
 	return nil
+}
+
+// rlnCommitmentEntry is the value of an RLN commitment index entry: the
+// identity that holds the commitment.
+type rlnCommitmentEntry struct {
+	Tld     string `json:"tld"`
+	Name    string `json:"name"`
+	Address string `json:"address"`
+}
+
+// claimRlnCommitment makes `commitment` the RLN commitment of the identity
+// (tld, name, address): it releases the identity's previous commitment and
+// refuses one another identity holds. An empty commitment only releases.
+func (k Keeper) claimRlnCommitment(ctx sdk.Context, tld, name, address, commitment string) error {
+	store := ctx.KVStore(k.storeKey)
+	if commitment != "" {
+		if bz := store.Get(types.RlnCommitmentKey(commitment)); bz != nil {
+			var holder rlnCommitmentEntry
+			if err := json.Unmarshal(bz, &holder); err == nil &&
+				(holder.Tld != tld || holder.Name != name || holder.Address != address) {
+				return types.ErrRlnCommitmentTaken.Wrapf("held by an identity of %s.%s", holder.Name, holder.Tld)
+			}
+		}
+	}
+	if previous, found := k.GetLinkedIdentityEntry(ctx, tld, name, address); found &&
+		previous.RlnCommitment != "" && previous.RlnCommitment != commitment {
+		store.Delete(types.RlnCommitmentKey(previous.RlnCommitment))
+	}
+	if commitment != "" {
+		bz, _ := json.Marshal(rlnCommitmentEntry{Tld: tld, Name: name, Address: address})
+		store.Set(types.RlnCommitmentKey(commitment), bz)
+	}
+	return nil
+}
+
+// SetRlnCommitmentEntry sets (or, when empty, clears) the RLN commitment of
+// an active linked identity, keeping its other fields.
+func (k Keeper) SetRlnCommitmentEntry(ctx sdk.Context, tld, name, address, commitment string) error {
+	if err := types.ValidateRlnCommitment(commitment); err != nil {
+		return err
+	}
+	identity, found := k.GetLinkedIdentityEntry(ctx, tld, name, address)
+	if !found || !identity.Active {
+		return types.ErrIdentityNotFound.Wrapf("no active identity %s for %s.%s", address, name, tld)
+	}
+	if err := k.claimRlnCommitment(ctx, tld, name, address, commitment); err != nil {
+		return err
+	}
+	identity.RlnCommitment = commitment
+	bz, _ := json.Marshal(identity)
+	ctx.KVStore(k.storeKey).Set(types.LinkedIdentityKey(tld, name, address), bz)
+	return nil
+}
+
+// IterateRlnRoster calls cb for every roster entry in commitment order until
+// cb returns true.
+func (k Keeper) IterateRlnRoster(ctx sdk.Context, cb func(types.RlnRosterEntry) bool) {
+	store := ctx.KVStore(k.storeKey)
+	iterator := storetypes.KVStorePrefixIterator(store, types.RlnCommitmentPrefix())
+	defer iterator.Close()
+	for ; iterator.Valid(); iterator.Next() {
+		var holder rlnCommitmentEntry
+		if err := json.Unmarshal(iterator.Value(), &holder); err != nil {
+			continue
+		}
+		entry := types.RlnRosterEntry{
+			Commitment: string(iterator.Key()[1:]),
+			Name:       holder.Name,
+			Tld:        holder.Tld,
+			Address:    holder.Address,
+		}
+		if cb(entry) {
+			return
+		}
+	}
 }
 
 // GetLinkedIdentityOwner returns the tld and name that an identity address is linked to.

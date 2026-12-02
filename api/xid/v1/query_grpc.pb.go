@@ -36,6 +36,7 @@ const (
 	Query_QueryStateSnapshot_FullMethodName       = "/xid.v1.Query/QueryStateSnapshot"
 	Query_ResolveWithProof_FullMethodName         = "/xid.v1.Query/ResolveWithProof"
 	Query_ReverseResolveByIdentity_FullMethodName = "/xid.v1.Query/ReverseResolveByIdentity"
+	Query_RlnRoster_FullMethodName                = "/xid.v1.Query/RlnRoster"
 )
 
 // QueryClient is the client API for Query service.
@@ -78,6 +79,10 @@ type QueryClient interface {
 	ResolveWithProof(ctx context.Context, in *QueryResolveWithProofRequest, opts ...grpc.CallOption) (*QueryResolveWithProofResponse, error)
 	// ReverseResolveByIdentity finds the xID name associated with a linked identity address.
 	ReverseResolveByIdentity(ctx context.Context, in *QueryReverseResolveByIdentityRequest, opts ...grpc.CallOption) (*QueryReverseResolveByIdentityResponse, error)
+	// RlnRoster lists the RLN commitments of every active linked identity,
+	// ordered by commitment. Each entry is verifiable against the attested
+	// state digest with ResolveWithProof for its name.
+	RlnRoster(ctx context.Context, in *QueryRlnRosterRequest, opts ...grpc.CallOption) (*QueryRlnRosterResponse, error)
 }
 
 type queryClient struct {
@@ -258,6 +263,16 @@ func (c *queryClient) ReverseResolveByIdentity(ctx context.Context, in *QueryRev
 	return out, nil
 }
 
+func (c *queryClient) RlnRoster(ctx context.Context, in *QueryRlnRosterRequest, opts ...grpc.CallOption) (*QueryRlnRosterResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(QueryRlnRosterResponse)
+	err := c.cc.Invoke(ctx, Query_RlnRoster_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // QueryServer is the server API for Query service.
 // All implementations must embed UnimplementedQueryServer
 // for forward compatibility.
@@ -298,6 +313,10 @@ type QueryServer interface {
 	ResolveWithProof(context.Context, *QueryResolveWithProofRequest) (*QueryResolveWithProofResponse, error)
 	// ReverseResolveByIdentity finds the xID name associated with a linked identity address.
 	ReverseResolveByIdentity(context.Context, *QueryReverseResolveByIdentityRequest) (*QueryReverseResolveByIdentityResponse, error)
+	// RlnRoster lists the RLN commitments of every active linked identity,
+	// ordered by commitment. Each entry is verifiable against the attested
+	// state digest with ResolveWithProof for its name.
+	RlnRoster(context.Context, *QueryRlnRosterRequest) (*QueryRlnRosterResponse, error)
 	mustEmbedUnimplementedQueryServer()
 }
 
@@ -358,6 +377,9 @@ func (UnimplementedQueryServer) ResolveWithProof(context.Context, *QueryResolveW
 }
 func (UnimplementedQueryServer) ReverseResolveByIdentity(context.Context, *QueryReverseResolveByIdentityRequest) (*QueryReverseResolveByIdentityResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ReverseResolveByIdentity not implemented")
+}
+func (UnimplementedQueryServer) RlnRoster(context.Context, *QueryRlnRosterRequest) (*QueryRlnRosterResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method RlnRoster not implemented")
 }
 func (UnimplementedQueryServer) mustEmbedUnimplementedQueryServer() {}
 func (UnimplementedQueryServer) testEmbeddedByValue()               {}
@@ -686,6 +708,24 @@ func _Query_ReverseResolveByIdentity_Handler(srv interface{}, ctx context.Contex
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Query_RlnRoster_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryRlnRosterRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).RlnRoster(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_RlnRoster_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).RlnRoster(ctx, req.(*QueryRlnRosterRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Query_ServiceDesc is the grpc.ServiceDesc for Query service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -760,6 +800,10 @@ var Query_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ReverseResolveByIdentity",
 			Handler:    _Query_ReverseResolveByIdentity_Handler,
+		},
+		{
+			MethodName: "RlnRoster",
+			Handler:    _Query_RlnRoster_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

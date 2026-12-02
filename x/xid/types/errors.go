@@ -28,4 +28,6 @@ var (
 	ErrAlreadyAttested       = errorsmod.Register(ModuleName, 23, "validator has already attested to this digest")
 	ErrInvalidIdentity       = errorsmod.Register(ModuleName, 24, "invalid linked identity")
 	ErrOwnerCountUnderflow   = errorsmod.Register(ModuleName, 25, "owner count is already zero")
+	ErrInvalidRlnCommitment  = errorsmod.Register(ModuleName, 26, "invalid RLN commitment")
+	ErrRlnCommitmentTaken    = errorsmod.Register(ModuleName, 27, "RLN commitment already belongs to another identity")
 )

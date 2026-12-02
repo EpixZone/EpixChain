@@ -80,6 +80,12 @@ service Query {
   rpc ReverseResolveByIdentity(QueryReverseResolveByIdentityRequest) returns (QueryReverseResolveByIdentityResponse) {
     option (google.api.http).get = "/xid/v1/reverse_identity/{address}";
   }
+  // RlnRoster lists the RLN commitments of every active linked identity,
+  // ordered by commitment. Each entry is verifiable against the attested
+  // state digest with ResolveWithProof for its name.
+  rpc RlnRoster(QueryRlnRosterRequest) returns (QueryRlnRosterResponse) {
+    option (google.api.http).get = "/xid/v1/rln_roster";
+  }
 }
 
 message QueryResolveNameRequest {
@@ -280,4 +286,21 @@ message QueryReverseResolveByIdentityResponse {
   NameRecord name_record = 1;
   // identity contains the linked identity entry details including active/revoked status.
   LinkedIdentity identity = 2;
+}
+
+message QueryRlnRosterRequest {
+  cosmos.base.query.v1beta1.PageRequest pagination = 1;
+}
+
+// RlnRosterEntry is one member of the RLN roster.
+message RlnRosterEntry {
+  string commitment = 1;
+  string name = 2;
+  string tld = 3;
+  string address = 4;
+}
+
+message QueryRlnRosterResponse {
+  repeated RlnRosterEntry entries = 1 [(gogoproto.nullable) = false];
+  cosmos.base.query.v1beta1.PageResponse pagination = 2;
 }

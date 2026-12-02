@@ -295,6 +295,33 @@ func (k Keeper) UnlinkIdentity(goCtx context.Context, msg *types.MsgUnlinkIdenti
 	return &types.MsgUnlinkIdentityResponse{}, nil
 }
 
+// SetRlnCommitment handles MsgSetRlnCommitment: the name's owner sets (or,
+// with an empty commitment, clears) an active linked identity's RLN
+// commitment, which then enters the attested state digest and the roster.
+func (k Keeper) SetRlnCommitment(goCtx context.Context, msg *types.MsgSetRlnCommitment) (*types.MsgSetRlnCommitmentResponse, error) {
+	ctx := sdk.UnwrapSDKContext(goCtx)
+
+	record, found := k.GetNameRecord(ctx, msg.Tld, msg.Name)
+	if !found {
+		return nil, errorsmod.Wrapf(types.ErrNameNotFound, "%s.%s not found", msg.Name, msg.Tld)
+	}
+	if record.Owner != msg.Owner {
+		return nil, errorsmod.Wrapf(types.ErrNotOwner, "sender %s is not the owner", msg.Owner)
+	}
+	if err := k.SetRlnCommitmentEntry(ctx, msg.Tld, msg.Name, msg.Address, msg.Commitment); err != nil {
+		return nil, err
+	}
+	k.UpdateDomainInTree(ctx, msg.Tld, msg.Name)
+
+	ctx.EventManager().EmitEvent(sdk.NewEvent(
+		"xid_rln_commitment_set",
+		sdk.NewAttribute("name", msg.Name+"."+msg.Tld),
+		sdk.NewAttribute("address", msg.Address),
+		sdk.NewAttribute("commitment", msg.Commitment),
+	))
+	return &types.MsgSetRlnCommitmentResponse{}, nil
+}
+
 // SetPrimaryName handles MsgSetPrimaryName
 func (k Keeper) SetPrimaryName(goCtx context.Context, msg *types.MsgSetPrimaryName) (*types.MsgSetPrimaryNameResponse, error) {
 	ctx := sdk.UnwrapSDKContext(goCtx)

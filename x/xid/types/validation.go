@@ -3,6 +3,7 @@ package types
 import (
 	"encoding/hex"
 	"fmt"
+	"math/big"
 	"regexp"
 	"strings"
 )
@@ -154,6 +155,33 @@ func ValidateProfile(profile Profile) error {
 		if len(kv.Value) > MaxMetadataValueLength {
 			return ErrInvalidProfile.Wrapf("metadata entry %d: value exceeds maximum length of %d characters", i, MaxMetadataValueLength)
 		}
+	}
+	return nil
+}
+
+// bn254ScalarModulus is the order of the BN254 scalar field, the field RLN
+// identity commitments live in.
+var bn254ScalarModulus, _ = new(big.Int).SetString(
+	"21888242871839275222246405745257275088548364400416034343698204186575808495617", 10)
+
+// ValidateRlnCommitment checks an RLN membership commitment: 64 lowercase
+// hex characters encoding a nonzero BN254 scalar field element (big-endian).
+// The empty string means "no commitment".
+func ValidateRlnCommitment(commitment string) error {
+	if commitment == "" {
+		return nil
+	}
+	if len(commitment) != 64 {
+		return ErrInvalidRlnCommitment.Wrap("must be 64 hex characters")
+	}
+	for _, c := range commitment {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return ErrInvalidRlnCommitment.Wrap("must be lowercase hex")
+		}
+	}
+	value, ok := new(big.Int).SetString(commitment, 16)
+	if !ok || value.Sign() == 0 || value.Cmp(bn254ScalarModulus) >= 0 {
+		return ErrInvalidRlnCommitment.Wrap("must be a nonzero BN254 scalar field element")
 	}
 	return nil
 }

@@ -56,6 +56,10 @@ const (
 	// signed attestations for a digest cover, so the query returns exactly what the
 	// validators signed (not the current block's time).
 	prefixDigestBlockTime
+	// prefixRlnCommitment indexes RLN commitments: [prefix][commitment bytes]
+	// -> the identity (tld, name, address) that holds it. One identity per
+	// commitment; iterating it in key order lists the roster.
+	prefixRlnCommitment
 )
 
 // KVStore key prefixes
@@ -310,6 +314,18 @@ func MerkleLeafIndexKey(tld, name string) []byte {
 	key = append(key, tldBytes...)
 	key = append(key, nameBytes...)
 	return key
+}
+
+// RlnCommitmentKey returns the store key of an RLN commitment's index
+// entry: [prefix][commitment] (the 64 hex characters, so key order is
+// commitment order).
+func RlnCommitmentKey(commitment string) []byte {
+	return append([]byte{prefixRlnCommitment}, []byte(commitment)...)
+}
+
+// RlnCommitmentPrefix is the prefix of every RLN commitment index entry.
+func RlnCommitmentPrefix() []byte {
+	return []byte{prefixRlnCommitment}
 }
 
 // MerkleMetadataKey returns the store key for Merkle tree metadata: [prefix]
