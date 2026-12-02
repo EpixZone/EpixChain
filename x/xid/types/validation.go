@@ -178,8 +178,9 @@ var bn254ScalarModulus, _ = new(big.Int).SetString(
 	"21888242871839275222246405745257275088548364400416034343698204186575808495617", 10)
 
 // ValidateRlnCommitment checks an RLN membership commitment: 64 lowercase
-// hex characters encoding a nonzero BN254 scalar field element (big-endian).
-// The empty string means "no commitment".
+// hex characters, the 32-byte little-endian encoding of a nonzero BN254
+// scalar field element (the canonical serialization RLN implementations such
+// as zerokit use). The empty string means "no commitment".
 func ValidateRlnCommitment(commitment string) error {
 	if commitment == "" {
 		return nil
@@ -192,9 +193,17 @@ func ValidateRlnCommitment(commitment string) error {
 			return ErrInvalidRlnCommitment.Wrap("must be lowercase hex")
 		}
 	}
-	value, ok := new(big.Int).SetString(commitment, 16)
-	if !ok || value.Sign() == 0 || value.Cmp(bn254ScalarModulus) >= 0 {
-		return ErrInvalidRlnCommitment.Wrap("must be a nonzero BN254 scalar field element")
+	le, err := hex.DecodeString(commitment)
+	if err != nil {
+		return ErrInvalidRlnCommitment.Wrap("must be lowercase hex")
+	}
+	be := make([]byte, len(le))
+	for i, b := range le {
+		be[len(le)-1-i] = b
+	}
+	value := new(big.Int).SetBytes(be)
+	if value.Sign() == 0 || value.Cmp(bn254ScalarModulus) >= 0 {
+		return ErrInvalidRlnCommitment.Wrap("must be a nonzero BN254 scalar field element (32 bytes, little-endian)")
 	}
 	return nil
 }

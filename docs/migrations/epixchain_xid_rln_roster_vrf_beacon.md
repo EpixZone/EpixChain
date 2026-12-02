@@ -23,11 +23,19 @@ an owner-signed list.
 ### RLN commitments on linked identities
 
 - `xid.v1.LinkedIdentity` gains `rln_commitment` (field 7): an RLN membership
-  commitment, 64 lowercase hex characters encoding a nonzero BN254 scalar
-  field element.
+  commitment, 64 lowercase hex characters: the 32-byte little-endian encoding
+  of a nonzero BN254 scalar field element (the serialization zerokit and
+  EpixNet use).
 - `MsgLinkIdentity` may carry it in `identity.rln_commitment`. The new
   `MsgSetRlnCommitment` lets the name owner set or clear it for an active
   identity that is already linked.
+- The xID precompile's `linkIdentity` gains a fifth argument:
+  `linkIdentity(name, tld, identityAddress, label, rlnCommitment)`, with `""`
+  for none. Linking an address that is already linked to the name replaces
+  its commitment, so a computer linked before the upgrade gets one by being
+  linked again. This changes the method's selector from `0xff139194` to
+  `0x7832ca39`: a caller of the four-argument form fails after the upgrade,
+  so the xID xite update ships at the upgrade height.
 - A commitment belongs to one identity at a time (new store prefix
   `prefixRlnCommitment`, indexing commitment -> identity). Revoking the
   identity releases its commitment.
@@ -41,8 +49,9 @@ an owner-signed list.
 ## Upgrade
 
 - Consensus-breaking: new message type, new store prefix, new state written by
-  `LinkIdentity`/`SetRlnCommitment`, and a new reject rule in
-  `VerifyVoteExtension`. Ship it in a coordinated upgrade at an agreed height.
+  `LinkIdentity`/`SetRlnCommitment`, a changed precompile method, and a new
+  reject rule in `VerifyVoteExtension`. Ship it in a coordinated upgrade at an
+  agreed height.
 - No store migration: all new fields start empty, and the state digest is
   unchanged until the first commitment is set.
 - Vote extensions stay compatible in both directions during the switch: an

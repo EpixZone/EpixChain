@@ -197,13 +197,46 @@ func (s *TxTestSuite) TestTransferName_RejectsZeroAddressAndSelf() {
 }
 
 func (s *TxTestSuite) TestLinkIdentity_RejectsEmptyAddress() {
-	err := s.call(xid.LinkIdentityMethod, "alice", "epix", "", "label")
+	err := s.call(xid.LinkIdentityMethod, "alice", "epix", "", "label", "")
 	s.Require().ErrorIs(err, types.ErrInvalidIdentity)
 	s.Require().Empty(s.keeper.GetAllLinkedIdentities(s.ctx, "epix", "alice"))
 }
 
+func (s *TxTestSuite) TestLinkIdentity_SetsTheRlnCommitment() {
+	commitment := strings.Repeat("0", 63) + "7"
+	err := s.call(xid.LinkIdentityMethod, "alice", "epix", "epix1identity", "label", strings.Repeat("f", 64))
+	s.Require().ErrorIs(err, types.ErrInvalidRlnCommitment, "above the field modulus")
+	s.Require().Empty(s.keeper.GetAllLinkedIdentities(s.ctx, "epix", "alice"))
+
+	s.Require().NoError(s.call(xid.LinkIdentityMethod, "Alice", "EPIX", "epix1identity", "label", commitment))
+	identity, _ := s.keeper.GetLinkedIdentityEntry(s.ctx, "epix", "alice", "epix1identity")
+	s.Require().Equal(commitment, identity.RlnCommitment)
+	res, err := s.keeper.RlnRoster(s.ctx, &types.QueryRlnRosterRequest{})
+	s.Require().NoError(err)
+	s.Require().Len(res.Entries, 1)
+	s.Require().Equal("epix1identity", res.Entries[0].Address)
+
+	err = s.call(xid.LinkIdentityMethod, "alice", "epix", "epix1other", "label", commitment)
+	s.Require().ErrorIs(err, types.ErrRlnCommitmentTaken, "a commitment belongs to one identity")
+
+	// Linking the same address again replaces the commitment; "" clears it.
+	s.Require().NoError(s.call(xid.LinkIdentityMethod, "alice", "epix", "epix1identity", "label", ""))
+	res, err = s.keeper.RlnRoster(s.ctx, &types.QueryRlnRosterRequest{})
+	s.Require().NoError(err)
+	s.Require().Empty(res.Entries)
+}
+
+func (s *TxTestSuite) TestLinkIdentity_OnlyTheOwner() {
+	s.caller = common.HexToAddress("0x2222222222222222222222222222222222222222")
+	err := s.call(xid.LinkIdentityMethod, "alice", "epix", "epix1identity", "label", strings.Repeat("0", 63)+"7")
+	s.Require().ErrorContains(err, "caller is not the owner")
+	res, err := s.keeper.RlnRoster(s.ctx, &types.QueryRlnRosterRequest{})
+	s.Require().NoError(err)
+	s.Require().Empty(res.Entries)
+}
+
 func (s *TxTestSuite) TestUnlinkIdentity_RejectsAlreadyUnlinked() {
-	err := s.call(xid.LinkIdentityMethod, "alice", "epix", "epix1identity", "label")
+	err := s.call(xid.LinkIdentityMethod, "alice", "epix", "epix1identity", "label", "")
 	s.Require().NoError(err)
 	err = s.call(xid.UnlinkIdentityMethod, "alice", "epix", "epix1identity")
 	s.Require().NoError(err)
@@ -252,7 +285,7 @@ func (s *TxTestSuite) TestWriteMethods_NormalizeNameCase() {
 	_, found = s.keeper.GetDNSRecordEntry(s.ctx, "epix", "alice", types.DNSRecordTypeA)
 	s.Require().False(found)
 
-	err = s.call(xid.LinkIdentityMethod, "Alice", "epix", "epix1identity", "label")
+	err = s.call(xid.LinkIdentityMethod, "Alice", "epix", "epix1identity", "label", "")
 	s.Require().NoError(err)
 	err = s.call(xid.UnlinkIdentityMethod, "Alice", "epix", "epix1identity")
 	s.Require().NoError(err)

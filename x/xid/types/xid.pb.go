@@ -468,8 +468,8 @@ type LinkedIdentity struct {
 	// revoked_at_time is the unix timestamp (seconds) when this identity was revoked (0 if active)
 	RevokedAtTime int64 `protobuf:"varint,6,opt,name=revoked_at_time,json=revokedAtTime,proto3" json:"revoked_at_time,omitempty"`
 	// rln_commitment is the identity's RLN membership commitment: a BN254
-	// scalar field element as 64 lowercase hex characters (big-endian), or
-	// empty. Every active identity's commitment is a member of the network-wide
+	// scalar field element as 64 lowercase hex characters (its 32-byte
+	// little-endian encoding), or empty. Every active identity's commitment is a member of the network-wide
 	// RLN roster that EpixNet nodes use to rate-limit anonymous channel posts
 	// without learning which identity posted. Part of the attested xID state
 	// digest, so every node derives the same roster.
