@@ -36,9 +36,11 @@ func (noopBank) BurnCoins(context.Context, string, sdk.Coins) error { return nil
 func (noopBank) GetBalance(context.Context, sdk.AccAddress, string) sdk.Coin {
 	return sdk.Coin{}
 }
+
 func (noopBank) SpendableCoin(context.Context, sdk.AccAddress, string) sdk.Coin {
 	return sdk.Coin{}
 }
+
 func (noopBank) SendCoins(context.Context, sdk.AccAddress, sdk.AccAddress, sdk.Coins) error {
 	return nil
 }
@@ -85,7 +87,7 @@ func (s *TxTestSuite) SetupTest() {
 	})
 	// "alice.epix" is registered through the precompile with a mixed-case name,
 	// which RegisterNameRecord stores as "alice".
-	_, err := s.call(xid.RegisterMethod, "Alice", "EPIX")
+	err := s.call(xid.RegisterMethod, "Alice", "EPIX")
 	s.Require().NoError(err)
 	_, found := s.keeper.GetNameRecord(s.ctx, "epix", "alice")
 	s.Require().True(found, "register must store the lowercase name")
@@ -96,47 +98,56 @@ func (s *TxTestSuite) contract() *vm.Contract {
 }
 
 // call runs a precompile write method as s.caller.
-func (s *TxTestSuite) call(methodName string, args ...interface{}) ([]byte, error) {
+func (s *TxTestSuite) call(methodName string, args ...interface{}) error {
 	method := s.p.Methods[methodName]
 	contract := s.contract()
 	switch methodName {
 	case xid.RegisterMethod:
-		return s.p.Register(s.ctx, contract, s.stateDB, &method, args)
+		_, err := s.p.Register(s.ctx, contract, s.stateDB, &method, args)
+		return err
 	case xid.TransferNameMethod:
-		return s.p.TransferName(s.ctx, contract, s.stateDB, &method, args)
+		_, err := s.p.TransferName(s.ctx, contract, s.stateDB, &method, args)
+		return err
 	case xid.UpdateProfileMethod:
-		return s.p.UpdateProfile(s.ctx, contract, s.stateDB, &method, args)
+		_, err := s.p.UpdateProfile(s.ctx, contract, s.stateDB, &method, args)
+		return err
 	case xid.SetDNSRecordMethod:
-		return s.p.SetDNSRecord(s.ctx, contract, s.stateDB, &method, args)
+		_, err := s.p.SetDNSRecord(s.ctx, contract, s.stateDB, &method, args)
+		return err
 	case xid.DeleteDNSRecordMethod:
-		return s.p.DeleteDNSRecord(s.ctx, contract, s.stateDB, &method, args)
+		_, err := s.p.DeleteDNSRecord(s.ctx, contract, s.stateDB, &method, args)
+		return err
 	case xid.LinkIdentityMethod:
-		return s.p.LinkIdentity(s.ctx, contract, s.stateDB, &method, args)
+		_, err := s.p.LinkIdentity(s.ctx, contract, s.stateDB, &method, args)
+		return err
 	case xid.UnlinkIdentityMethod:
-		return s.p.UnlinkIdentity(s.ctx, contract, s.stateDB, &method, args)
+		_, err := s.p.UnlinkIdentity(s.ctx, contract, s.stateDB, &method, args)
+		return err
 	case xid.AttestStateDigestMethod:
-		return s.p.AttestStateDigest(s.ctx, contract, s.stateDB, &method, args)
+		_, err := s.p.AttestStateDigest(s.ctx, contract, s.stateDB, &method, args)
+		return err
 	case xid.SetPrimaryNameMethod:
-		return s.p.SetPrimaryName(s.ctx, contract, s.stateDB, &method, args)
+		_, err := s.p.SetPrimaryName(s.ctx, contract, s.stateDB, &method, args)
+		return err
 	}
 	s.FailNow("unknown method " + methodName)
-	return nil, nil
+	return nil
 }
 
 // --- Validation parity with the Cosmos Msg ValidateBasic -------------------
 
 func (s *TxTestSuite) TestUpdateProfile_RejectsOversizeFields() {
-	_, err := s.call(xid.UpdateProfileMethod, "alice", "epix", strings.Repeat("a", types.MaxAvatarLength+1), "bio")
+	err := s.call(xid.UpdateProfileMethod, "alice", "epix", strings.Repeat("a", types.MaxAvatarLength+1), "bio")
 	s.Require().ErrorIs(err, types.ErrInvalidProfile)
 
-	_, err = s.call(xid.UpdateProfileMethod, "alice", "epix", "avatar", strings.Repeat("b", types.MaxBioLength+1))
+	err = s.call(xid.UpdateProfileMethod, "alice", "epix", "avatar", strings.Repeat("b", types.MaxBioLength+1))
 	s.Require().ErrorIs(err, types.ErrInvalidProfile)
 
 	_, found := s.keeper.GetProfileRecord(s.ctx, "epix", "alice")
 	s.Require().False(found, "a rejected profile must not be stored")
 
 	// At the limits it is accepted.
-	_, err = s.call(xid.UpdateProfileMethod, "alice", "epix", strings.Repeat("a", types.MaxAvatarLength), strings.Repeat("b", types.MaxBioLength))
+	err = s.call(xid.UpdateProfileMethod, "alice", "epix", strings.Repeat("a", types.MaxAvatarLength), strings.Repeat("b", types.MaxBioLength))
 	s.Require().NoError(err)
 }
 
@@ -155,30 +166,30 @@ func (s *TxTestSuite) TestSetDNSRecord_RejectsInvalidRecords() {
 		{"ttl above maximum", uint16(types.DNSRecordTypeA), "1.2.3.4", types.MaxDNSTTL + 1},
 	}
 	for _, tc := range cases {
-		_, err := s.call(xid.SetDNSRecordMethod, "alice", "epix", tc.recordType, tc.value, tc.ttl)
+		err := s.call(xid.SetDNSRecordMethod, "alice", "epix", tc.recordType, tc.value, tc.ttl)
 		s.Require().ErrorIs(err, types.ErrInvalidDNSRecord, tc.name)
 	}
 	s.Require().Empty(s.keeper.GetAllDNSRecords(s.ctx, "epix", "alice"), "rejected records must not be stored")
 
-	_, err := s.call(xid.SetDNSRecordMethod, "alice", "epix", uint16(types.DNSRecordTypeA), "1.2.3.4", uint32(0))
+	err := s.call(xid.SetDNSRecordMethod, "alice", "epix", uint16(types.DNSRecordTypeA), "1.2.3.4", uint32(0))
 	s.Require().NoError(err)
 	s.Require().Len(s.keeper.GetAllDNSRecords(s.ctx, "epix", "alice"), 1)
 }
 
 func (s *TxTestSuite) TestDeleteDNSRecord_RequiresExistingRecord() {
-	_, err := s.call(xid.DeleteDNSRecordMethod, "alice", "epix", uint16(types.DNSRecordTypeA))
+	err := s.call(xid.DeleteDNSRecordMethod, "alice", "epix", uint16(types.DNSRecordTypeA))
 	s.Require().ErrorContains(err, "not found")
 	s.Require().Empty(s.stateDB.logs[1:], "no DNSRecordDeleted log for a missing record")
 
-	_, err = s.call(xid.DeleteDNSRecordMethod, "alice", "epix", uint16(0))
+	err = s.call(xid.DeleteDNSRecordMethod, "alice", "epix", uint16(0))
 	s.Require().ErrorIs(err, types.ErrInvalidDNSRecord)
 }
 
 func (s *TxTestSuite) TestTransferName_RejectsZeroAddressAndSelf() {
-	_, err := s.call(xid.TransferNameMethod, "alice", "epix", common.Address{})
+	err := s.call(xid.TransferNameMethod, "alice", "epix", common.Address{})
 	s.Require().ErrorContains(err, "zero address")
 
-	_, err = s.call(xid.TransferNameMethod, "alice", "epix", s.caller)
+	err = s.call(xid.TransferNameMethod, "alice", "epix", s.caller)
 	s.Require().ErrorContains(err, "yourself")
 
 	record, _ := s.keeper.GetNameRecord(s.ctx, "epix", "alice")
@@ -186,67 +197,67 @@ func (s *TxTestSuite) TestTransferName_RejectsZeroAddressAndSelf() {
 }
 
 func (s *TxTestSuite) TestLinkIdentity_RejectsEmptyAddress() {
-	_, err := s.call(xid.LinkIdentityMethod, "alice", "epix", "", "label")
+	err := s.call(xid.LinkIdentityMethod, "alice", "epix", "", "label")
 	s.Require().ErrorIs(err, types.ErrInvalidIdentity)
 	s.Require().Empty(s.keeper.GetAllLinkedIdentities(s.ctx, "epix", "alice"))
 }
 
 func (s *TxTestSuite) TestUnlinkIdentity_RejectsAlreadyUnlinked() {
-	_, err := s.call(xid.LinkIdentityMethod, "alice", "epix", "epix1identity", "label")
+	err := s.call(xid.LinkIdentityMethod, "alice", "epix", "epix1identity", "label")
 	s.Require().NoError(err)
-	_, err = s.call(xid.UnlinkIdentityMethod, "alice", "epix", "epix1identity")
+	err = s.call(xid.UnlinkIdentityMethod, "alice", "epix", "epix1identity")
 	s.Require().NoError(err)
 	first, _ := s.keeper.GetLinkedIdentityEntry(s.ctx, "epix", "alice", "epix1identity")
 
 	s.ctx = s.ctx.WithBlockHeight(s.ctx.BlockHeight() + 10)
-	_, err = s.call(xid.UnlinkIdentityMethod, "alice", "epix", "epix1identity")
+	err = s.call(xid.UnlinkIdentityMethod, "alice", "epix", "epix1identity")
 	s.Require().ErrorContains(err, "already unlinked")
 
 	again, _ := s.keeper.GetLinkedIdentityEntry(s.ctx, "epix", "alice", "epix1identity")
 	s.Require().Equal(first.RevokedAt, again.RevokedAt, "a second unlink must not rewrite RevokedAt")
 
-	_, err = s.call(xid.UnlinkIdentityMethod, "alice", "epix", "")
+	err = s.call(xid.UnlinkIdentityMethod, "alice", "epix", "")
 	s.Require().ErrorIs(err, types.ErrInvalidIdentity)
 }
 
 func (s *TxTestSuite) TestAttestStateDigest_RejectsMalformedInput() {
-	_, err := s.call(xid.AttestStateDigestMethod, strings.Repeat("ab", 32), "")
+	err := s.call(xid.AttestStateDigestMethod, strings.Repeat("ab", 32), "")
 	s.Require().ErrorIs(err, types.ErrInvalidAttestation)
 
-	_, err = s.call(xid.AttestStateDigestMethod, "not-hex", "sig")
+	err = s.call(xid.AttestStateDigestMethod, "not-hex", "sig")
 	s.Require().ErrorIs(err, types.ErrInvalidAttestation)
 }
 
 func (s *TxTestSuite) TestRegister_RejectsInvalidName() {
-	_, err := s.call(xid.RegisterMethod, "-bad-", "epix")
+	err := s.call(xid.RegisterMethod, "-bad-", "epix")
 	s.Require().ErrorIs(err, types.ErrInvalidName)
 }
 
 // --- Name case normalization ----------------------------------------------
 
 func (s *TxTestSuite) TestWriteMethods_NormalizeNameCase() {
-	_, err := s.call(xid.UpdateProfileMethod, "Alice", "EPIX", "avatar", "bio")
+	err := s.call(xid.UpdateProfileMethod, "Alice", "EPIX", "avatar", "bio")
 	s.Require().NoError(err)
 	profile, found := s.keeper.GetProfileRecord(s.ctx, "epix", "alice")
 	s.Require().True(found)
 	s.Require().Equal("bio", profile.Bio)
 
-	_, err = s.call(xid.SetDNSRecordMethod, "ALICE", "Epix", uint16(types.DNSRecordTypeA), "1.2.3.4", uint32(300))
+	err = s.call(xid.SetDNSRecordMethod, "ALICE", "Epix", uint16(types.DNSRecordTypeA), "1.2.3.4", uint32(300))
 	s.Require().NoError(err)
 	_, found = s.keeper.GetDNSRecordEntry(s.ctx, "epix", "alice", types.DNSRecordTypeA)
 	s.Require().True(found)
 
-	_, err = s.call(xid.DeleteDNSRecordMethod, "aLiCe", "epix", uint16(types.DNSRecordTypeA))
+	err = s.call(xid.DeleteDNSRecordMethod, "aLiCe", "epix", uint16(types.DNSRecordTypeA))
 	s.Require().NoError(err)
 	_, found = s.keeper.GetDNSRecordEntry(s.ctx, "epix", "alice", types.DNSRecordTypeA)
 	s.Require().False(found)
 
-	_, err = s.call(xid.LinkIdentityMethod, "Alice", "epix", "epix1identity", "label")
+	err = s.call(xid.LinkIdentityMethod, "Alice", "epix", "epix1identity", "label")
 	s.Require().NoError(err)
-	_, err = s.call(xid.UnlinkIdentityMethod, "Alice", "epix", "epix1identity")
+	err = s.call(xid.UnlinkIdentityMethod, "Alice", "epix", "epix1identity")
 	s.Require().NoError(err)
 
-	_, err = s.call(xid.SetPrimaryNameMethod, "Alice", "EPIX")
+	err = s.call(xid.SetPrimaryNameMethod, "Alice", "EPIX")
 	s.Require().NoError(err)
 	tld, name, found := s.keeper.GetPrimaryNameEntry(s.ctx, s.owner)
 	s.Require().True(found)
@@ -254,7 +265,7 @@ func (s *TxTestSuite) TestWriteMethods_NormalizeNameCase() {
 	s.Require().Equal("alice", name)
 
 	newOwner := common.HexToAddress("0x2222222222222222222222222222222222222222")
-	_, err = s.call(xid.TransferNameMethod, "Alice", "EPIX", newOwner)
+	err = s.call(xid.TransferNameMethod, "Alice", "EPIX", newOwner)
 	s.Require().NoError(err)
 	record, _ := s.keeper.GetNameRecord(s.ctx, "epix", "alice")
 	s.Require().Equal(sdk.AccAddress(newOwner.Bytes()).String(), record.Owner)

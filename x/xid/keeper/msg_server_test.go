@@ -31,9 +31,11 @@ func (noopBank) BurnCoins(context.Context, string, sdk.Coins) error { return nil
 func (noopBank) GetBalance(context.Context, sdk.AccAddress, string) sdk.Coin {
 	return sdk.Coin{}
 }
+
 func (noopBank) SpendableCoin(context.Context, sdk.AccAddress, string) sdk.Coin {
 	return sdk.Coin{}
 }
+
 func (noopBank) SendCoins(context.Context, sdk.AccAddress, sdk.AccAddress, sdk.Coins) error {
 	return nil
 }
