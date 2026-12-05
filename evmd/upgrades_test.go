@@ -8,6 +8,7 @@ import (
 	cmtproto "github.com/cometbft/cometbft/proto/tendermint/types"
 
 	testconstants "github.com/cosmos/evm/testutil/constants"
+	evmtypes "github.com/cosmos/evm/x/vm/types"
 
 	"cosmossdk.io/core/header"
 
@@ -18,6 +19,10 @@ import (
 // and must not migrate any module, because the release changes no store keys,
 // params or module consensus versions.
 func TestUpgradeV075IsMigrationsOnlyBoundary(t *testing.T) {
+	// Another test in this package may already have run InitChain, which sets
+	// the EVM test config once per process.
+	evmtypes.NewEVMConfigurator().ResetTestConfig()
+
 	chainID := testconstants.ExampleChainID
 	app := Setup(t, chainID.ChainID, chainID.EVMChainID)
 
