@@ -19,9 +19,12 @@ import (
 // and must not migrate any module, because the release changes no store keys,
 // params or module consensus versions.
 func TestUpgradeV075IsMigrationsOnlyBoundary(t *testing.T) {
-	// Another test in this package may already have run InitChain, which sets
-	// the EVM test config once per process.
-	evmtypes.NewEVMConfigurator().ResetTestConfig()
+	// InitChain sets the EVM test config once per process, and other tests in
+	// this package run InitChain too. Reset it before and after, so this test
+	// works wherever it lands in the run order.
+	configurator := evmtypes.NewEVMConfigurator()
+	configurator.ResetTestConfig()
+	t.Cleanup(configurator.ResetTestConfig)
 
 	chainID := testconstants.ExampleChainID
 	app := Setup(t, chainID.ChainID, chainID.EVMChainID)
