@@ -123,6 +123,9 @@ func TestMempool_ReserverFeeGranter(t *testing.T) {
 
 		grantedTx := createTestFeeGrantedCosmosTx(t, s.txConfig, grantee.key, granter.address, 1000000)
 		require.ErrorIs(t, mp.Insert(context.Background(), grantedTx), reserver.ErrAlreadyReserved)
+
+		// the evm tx is only counted once the pool has promoted it to pending
+		require.NoError(t, mp.GetTxPool().Sync())
 		require.Equal(t, 1, mp.CountTx())
 	})
 
@@ -363,15 +366,14 @@ func TestMempool_QueueInvalidWhenUsingPendingState(t *testing.T) {
 
 func TestMempool_ReapPromoteDemoteReap(t *testing.T) {
 	mp, s := setupMempoolWithAccounts(t, 3)
-	txConfig, rechecker, bus, accounts := s.txConfig, s.evmRechecker, s.eventBus, s.accounts
-	err := bus.PublishEventNewBlockHeader(cmttypes.EventDataNewBlockHeader{
-		Header: cmttypes.Header{
-			Height:  1,
-			Time:    time.Now(),
-			ChainID: strconv.Itoa(constants.EighteenDecimalsChainID),
-		},
-	})
-	require.NoError(t, err)
+	txConfig, rechecker, accounts := s.txConfig, s.evmRechecker, s.accounts
+
+	// Notify the pool of block 1 directly instead of through the event bus.
+	// The bus delivers asynchronously, and a header that only reaches the pool
+	// during a later Sync cancels that Sync's reset, so the recheck this test
+	// relies on would be skipped. NotifyNewBlock returns once the pool has
+	// the header.
+	mp.NotifyNewBlock()
 
 	// for a reset to happen for block 1 and wait for it
 	require.NoError(t, mp.GetTxPool().Sync())
