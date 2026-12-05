@@ -41,7 +41,6 @@ func TestRunRefresherSurvivesFailuresAndStops(t *testing.T) {
 	// Call 1 fails (not ready), call 2 panics inside UpdateCache, call 3
 	// proves the loop kept going after the recovered panic.
 	require.Eventually(t, func() bool { return calls.Load() >= 3 }, 5*time.Second, time.Millisecond)
-	require.False(t, k.IsUpdating(), "a panicking rebuild must not leave the updating flag set")
 
 	cancel()
 	select {
@@ -49,4 +48,8 @@ func TestRunRefresherSurvivesFailuresAndStops(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("RunRefresher did not stop after its context was cancelled")
 	}
+
+	// Checked only once the refresher has stopped: while it runs, a rebuild
+	// can be in flight and the flag is legitimately set for a moment.
+	require.False(t, k.IsUpdating(), "a panicking rebuild must not leave the updating flag set")
 }
