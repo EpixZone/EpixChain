@@ -50,6 +50,18 @@ const UpgradeName_v0_7_2 = "v0.7.2"
 // No store keys change and no params gained fields.
 const UpgradeName_v0_7_5 = "v0.7.5"
 
+// UpgradeName_v0_7_6 is a coordination boundary for the xID RLN roster, the
+// attested VRF beacon and the cosmos/evm security fixes merged after v0.7.5.
+//
+// The release adds a message type and a store prefix to x/xid, changes the
+// xID precompile's linkIdentity method, adds a reject rule to
+// VerifyVoteExtension and changes how transactions execute, so a validator on
+// the new binary and one on the old binary can compute different results for
+// the same block. Every validator therefore has to switch on the same height.
+// No store keys change, no params gained fields and no module consensus
+// version changed (the new x/xid prefix lives in the existing xid store).
+const UpgradeName_v0_7_6 = "v0.7.6"
+
 // UpgradeName is the current upgrade (for store upgrades)
 const UpgradeName = UpgradeName_v0_7_2
 
@@ -317,6 +329,29 @@ func (app *EVMD) RegisterUpgradeHandlers() {
 			}
 
 			sdkCtx.Logger().Info("EpixChain v0.7.5 upgrade complete")
+			return vm, nil
+		},
+	)
+
+	// Migrations-only: no store keys change and no params gained fields. The
+	// boundary exists purely so every validator switches on the same block
+	// (see UpgradeName_v0_7_6).
+	app.UpgradeKeeper.SetUpgradeHandler(
+		UpgradeName_v0_7_6,
+		func(ctx context.Context, _ upgradetypes.Plan, fromVM module.VersionMap) (module.VersionMap, error) {
+			sdkCtx := sdk.UnwrapSDKContext(ctx)
+			sdkCtx.Logger().Info("Starting EpixChain v0.7.5 -> v0.7.6 upgrade...")
+			sdkCtx.Logger().Info("- xID RLN roster: linked identities can carry an RLN commitment")
+			sdkCtx.Logger().Info("- xID precompile linkIdentity takes the commitment as a fifth argument")
+			sdkCtx.Logger().Info("- vote extensions attest the latest VRF beacon")
+			sdkCtx.Logger().Info("- cosmos/evm security fixes merged after v0.7.5")
+
+			vm, err := app.ModuleManager.RunMigrations(ctx, app.Configurator(), fromVM)
+			if err != nil {
+				return nil, err
+			}
+
+			sdkCtx.Logger().Info("EpixChain v0.7.6 upgrade complete")
 			return vm, nil
 		},
 	)

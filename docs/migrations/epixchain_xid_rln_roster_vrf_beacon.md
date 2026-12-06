@@ -52,6 +52,10 @@ an owner-signed list.
   `LinkIdentity`/`SetRlnCommitment`, a changed precompile method, and a new
   reject rule in `VerifyVoteExtension`. Ship it in a coordinated upgrade at an
   agreed height.
+- The upgrade plan is named `v0.7.6` (`UpgradeName_v0_7_6` in
+  `evmd/upgrades.go`). Its handler only runs the module migrations, and none
+  is pending: a validator that reaches the upgrade height on a binary without
+  this handler stops with `UPGRADE "v0.7.6" NEEDED`.
 - No store migration: all new fields start empty, and the state digest is
   unchanged until the first commitment is set.
 - Vote extensions stay compatible in both directions during the switch: an
