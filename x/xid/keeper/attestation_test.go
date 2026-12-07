@@ -91,3 +91,31 @@ func (s *AttestationTestSuite) TestClearAttestationsForDigest_LeavesOtherDigests
 	s.Require().True(ok)
 	s.Require().Equal(int64(222), bt)
 }
+
+// TestNewestSignedHeight covers the height a client is told to verify against.
+// A validator that signed the digest and then left the set keeps its last
+// entry, and the store lists entries by a hash of the validator address, so
+// that entry can come first: the height must still be the one the others sign
+// at now.
+func (s *AttestationTestSuite) TestNewestSignedHeight() {
+	digest := strings.Repeat("cd", 32)
+	left := types.Attestation{Digest: digest, ValidatorAddr: "val1", Signature: "sig1", VotingPower: 40, Height: 935}
+	current := types.Attestation{Digest: digest, ValidatorAddr: "val2", Signature: "sig2", VotingPower: 60, Height: 1097}
+	// A legacy entry without voting power never sets the height.
+	legacy := types.Attestation{Digest: digest, ValidatorAddr: "val0", Signature: "auto:consensus", Height: 2000}
+
+	// Whatever order the entries are listed in.
+	s.Require().Equal(uint64(1097), keeper.NewestSignedHeight([]types.Attestation{left, legacy, current}))
+	s.Require().Equal(uint64(1097), keeper.NewestSignedHeight([]types.Attestation{current, left, legacy}))
+
+	// And as the store returns them.
+	for _, att := range []types.Attestation{left, current, legacy} {
+		s.keeper.SetAttestation(s.ctx, att)
+	}
+	stored := s.keeper.GetAttestations(s.ctx, digest)
+	s.Require().Len(stored, 3)
+	s.Require().Equal(uint64(1097), keeper.NewestSignedHeight(stored))
+
+	s.Require().Equal(uint64(0), keeper.NewestSignedHeight(nil))
+	s.Require().Equal(uint64(0), keeper.NewestSignedHeight([]types.Attestation{legacy}))
+}

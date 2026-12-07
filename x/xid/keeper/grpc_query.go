@@ -321,12 +321,7 @@ func (k Keeper) QueryAttestations(goCtx context.Context, req *types.QueryAttesta
 	var height uint64
 	if bt, ok := k.GetDigestBlockTime(ctx, digest); ok {
 		blockTime = bt
-		for _, att := range attestations {
-			if att.VotingPower > 0 {
-				height = att.Height // signed attestations all share the height they signed
-				break
-			}
-		}
+		height = NewestSignedHeight(attestations)
 	} else if sd, found := k.GetStateDigest(ctx); found && sd.Digest == digest {
 		blockTime = sd.BlockTime
 		height = sd.Height
@@ -339,6 +334,25 @@ func (k Keeper) QueryAttestations(goCtx context.Context, req *types.QueryAttesta
 		TotalVotingPower: k.totalBondedPower(ctx),
 		Height:           height,
 	}, nil
+}
+
+// NewestSignedHeight returns the newest height among the signed attestations
+// of a digest: the height the canonical block_time belongs to.
+//
+// The same digest is signed again in every block, and each validator's entry
+// is overwritten as it signs. A validator that stops signing (offline, jailed,
+// unbonded) leaves its last entry behind at an older height, so the entries do
+// not all share one height. A client rebuilds the sign bytes from the height
+// returned with them: with the height of a left-behind entry, the current
+// signatures of every other validator fail to verify.
+func NewestSignedHeight(attestations []types.Attestation) uint64 {
+	var height uint64
+	for _, att := range attestations {
+		if att.VotingPower > 0 && att.Height > height {
+			height = att.Height
+		}
+	}
+	return height
 }
 
 // QueryStateSnapshot returns a paginated snapshot of all domain data
