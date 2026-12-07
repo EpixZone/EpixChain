@@ -155,4 +155,12 @@ message AttestationVoteExtension {
   // RPC endpoint that served it. Empty when x/vrf is disabled.
   string vrf_beacon = 7;
   uint64 vrf_beacon_height = 8;
+  // next_validators_hash is the hash of the validator set of the NEXT height,
+  // as the header of the block being voted on commits to it (CometBFT's
+  // NextValidatorsHash, 32 bytes). Signed with the rest of the extension by
+  // the validator's consensus key, so a client that trusts one validator set
+  // can follow the set as it changes from signed vote extensions alone,
+  // without verifying block headers. Empty from a validator on an older
+  // binary.
+  bytes next_validators_hash = 9;
 }

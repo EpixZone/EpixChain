@@ -51,7 +51,8 @@ const UpgradeName_v0_7_2 = "v0.7.2"
 const UpgradeName_v0_7_5 = "v0.7.5"
 
 // UpgradeName_v0_7_6 is a coordination boundary for the xID RLN roster, the
-// attested VRF beacon and the cosmos/evm security fixes merged after v0.7.5.
+// attested VRF beacon, the attested validator set and the cosmos/evm security
+// fixes merged after v0.7.5.
 //
 // The release adds a message type and a store prefix to x/xid, changes the
 // xID precompile's linkIdentity method, adds a reject rule to
@@ -344,6 +345,7 @@ func (app *EVMD) RegisterUpgradeHandlers() {
 			sdkCtx.Logger().Info("- xID RLN roster: linked identities can carry an RLN commitment")
 			sdkCtx.Logger().Info("- xID precompile linkIdentity takes the commitment as a fifth argument")
 			sdkCtx.Logger().Info("- vote extensions attest the latest VRF beacon")
+			sdkCtx.Logger().Info("- vote extensions attest the next validator set")
 			sdkCtx.Logger().Info("- cosmos/evm security fixes merged after v0.7.5")
 
 			vm, err := app.ModuleManager.RunMigrations(ctx, app.Configurator(), fromVM)
