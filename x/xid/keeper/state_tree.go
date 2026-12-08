@@ -10,6 +10,8 @@ import (
 
 	"github.com/cosmos/evm/x/xid/types"
 
+	storetypes "github.com/cosmos/cosmos-sdk/store/v2/types"
+
 	sdk "github.com/cosmos/cosmos-sdk/types"
 )
 
@@ -366,6 +368,40 @@ func (k Keeper) RebuildTree(ctx sdk.Context) string {
 	k.SetStateDigest(ctx, sd)
 
 	return rootHex
+}
+
+// ResetAndRebuildTree deletes every stored leaf index and Merkle node, then
+// rebuilds the tree from the name records. Unlike RebuildTree alone, it also
+// removes leaf index entries that no longer match a record (the v0.7.5 Msg
+// server gave a leaf to the name as typed, such as "Alice", while the record
+// was stored as "alice") and nodes left above the current capacity. On a tree
+// that is already a clean rebuild the digest does not change, and only a
+// changed digest has its attestations cleared. Returns the old and new digest.
+func (k Keeper) ResetAndRebuildTree(ctx sdk.Context) (string, string) {
+	var oldDigest string
+	if sd, found := k.GetStateDigest(ctx); found {
+		oldDigest = sd.Digest
+	}
+
+	store := ctx.KVStore(k.storeKey)
+	for _, prefix := range [][]byte{types.MerkleLeafIndexPrefix(), types.MerkleNodePrefix()} {
+		iterator := storetypes.KVStorePrefixIterator(store, prefix)
+		var keys [][]byte
+		for ; iterator.Valid(); iterator.Next() {
+			keys = append(keys, iterator.Key())
+		}
+		iterator.Close()
+		for _, key := range keys {
+			store.Delete(key)
+		}
+	}
+	store.Delete(types.MerkleMetadataKey())
+
+	newDigest := k.RebuildTree(ctx)
+	if oldDigest != "" && oldDigest != newDigest {
+		k.ClearAttestationsForDigest(ctx, oldDigest)
+	}
+	return oldDigest, newDigest
 }
 
 // UpdateDomainInTree updates a domain's leaf in the Merkle tree, stores the new
