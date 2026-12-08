@@ -55,7 +55,10 @@ func (p Precompile) Register(
 		return nil, err
 	}
 
-	p.xidKeeper.RecomputeAndStoreStateDigest(ctx)
+	// Update only this name's leaf, like the Msg server. A full rebuild here
+	// cost gas for every registered name and would pass the 16,777,216 per-tx
+	// gas cap at about 1,000 names (earlier with a wallet's gas margin).
+	p.xidKeeper.UpdateDomainInTree(ctx, tld, name)
 
 	// Emit EVM event
 	if err := p.EmitNameRegistered(ctx, stateDB, caller, name, tld); err != nil {
@@ -104,7 +107,7 @@ func (p Precompile) TransferName(
 		return nil, err
 	}
 
-	p.xidKeeper.RecomputeAndStoreStateDigest(ctx)
+	p.xidKeeper.UpdateDomainInTree(ctx, tld, name)
 
 	// Emit EVM event
 	if err := p.EmitNameTransferred(ctx, stateDB, caller, newOwnerAddr, name, tld); err != nil {
@@ -167,7 +170,7 @@ func (p Precompile) UpdateProfile(
 
 	p.xidKeeper.SetProfileRecord(ctx, tld, name, profile)
 
-	p.xidKeeper.RecomputeAndStoreStateDigest(ctx)
+	p.xidKeeper.UpdateDomainInTree(ctx, tld, name)
 
 	// Emit EVM event
 	if err := p.EmitProfileUpdated(ctx, stateDB, caller, name, tld); err != nil {
@@ -235,7 +238,7 @@ func (p Precompile) SetDNSRecord(
 
 	p.xidKeeper.SetDNSRecordEntry(ctx, tld, name, dnsRecord)
 
-	p.xidKeeper.RecomputeAndStoreStateDigest(ctx)
+	p.xidKeeper.UpdateDomainInTree(ctx, tld, name)
 
 	// Emit EVM event
 	if err := p.EmitDNSRecordSet(ctx, stateDB, name, tld, recordType, value); err != nil {
@@ -295,7 +298,7 @@ func (p Precompile) DeleteDNSRecord(
 
 	p.xidKeeper.DeleteDNSRecordEntry(ctx, tld, name, uint32(recordType))
 
-	p.xidKeeper.RecomputeAndStoreStateDigest(ctx)
+	p.xidKeeper.UpdateDomainInTree(ctx, tld, name)
 
 	// Emit EVM event
 	if err := p.EmitDNSRecordDeleted(ctx, stateDB, name, tld, recordType); err != nil {
@@ -368,7 +371,7 @@ func (p Precompile) LinkIdentity(
 	}
 
 	newRoot := p.xidKeeper.RecomputeAndStoreContentRoot(ctx, tld, name)
-	p.xidKeeper.RecomputeAndStoreStateDigest(ctx)
+	p.xidKeeper.UpdateDomainInTree(ctx, tld, name)
 
 	if err := p.EmitIdentityLinked(ctx, stateDB, name, tld, identityAddress, label); err != nil {
 		return nil, err
@@ -438,7 +441,7 @@ func (p Precompile) UnlinkIdentity(
 	}
 
 	newRoot := p.xidKeeper.RecomputeAndStoreContentRoot(ctx, tld, name)
-	p.xidKeeper.RecomputeAndStoreStateDigest(ctx)
+	p.xidKeeper.UpdateDomainInTree(ctx, tld, name)
 
 	if err := p.EmitIdentityUnlinked(ctx, stateDB, name, tld, identityAddress); err != nil {
 		return nil, err

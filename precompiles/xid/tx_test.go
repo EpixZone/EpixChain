@@ -2,6 +2,9 @@ package xid_test
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -322,4 +325,50 @@ func (s *TxTestSuite) TestRegister_EmitsNormalizedName() {
 	s.Require().NoError(err)
 	s.Require().Equal("alice", vals[0])
 	s.Require().Equal("epix", vals[1])
+}
+
+// Precompile writes update only the written name's leaf, so their gas does not
+// grow with the number of registered names, and every name keeps a proof that
+// folds up to the stored state digest.
+func (s *TxTestSuite) TestRegisterGasDoesNotGrowWithNameCount() {
+	gasFor := func(name string) uint64 {
+		base := s.ctx
+		s.ctx = base.WithGasMeter(storetypes.NewInfiniteGasMeter())
+		s.Require().NoError(s.call(xid.RegisterMethod, name, "epix"))
+		used := s.ctx.GasMeter().GasConsumed()
+		s.ctx = base
+		return used
+	}
+
+	early := gasFor("early")
+	for i := 0; i < 600; i++ {
+		s.Require().NoError(s.call(xid.RegisterMethod, fmt.Sprintf("bulk%04d", i), "epix"))
+	}
+	late := gasFor("late")
+	s.Require().Less(late, early*2, "register gas grew with the name count: early %d, late %d", early, late)
+
+	digest, found := s.keeper.GetStateDigest(s.ctx)
+	s.Require().True(found)
+	s.Require().EqualValues(603, digest.NumNames)
+	for _, name := range []string{"alice", "early", "bulk0000", "bulk0300", "bulk0599", "late"} {
+		proof, err := s.keeper.GenerateProof(s.ctx, "epix", name)
+		s.Require().NoError(err)
+		node, err := hex.DecodeString(proof.LeafHash)
+		s.Require().NoError(err)
+		idx := proof.LeafIndex
+		for _, siblingHex := range proof.Siblings {
+			sibling, err := hex.DecodeString(siblingHex)
+			s.Require().NoError(err)
+			var pair []byte
+			if idx%2 == 0 {
+				pair = append(append(pair, node...), sibling...)
+			} else {
+				pair = append(append(pair, sibling...), node...)
+			}
+			sum := sha256.Sum256(pair)
+			node = sum[:]
+			idx /= 2
+		}
+		s.Require().Equal(digest.Digest, hex.EncodeToString(node), "proof of %s does not reach the digest", name)
+	}
 }
