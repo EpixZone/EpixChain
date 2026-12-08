@@ -377,6 +377,12 @@ func (k Keeper) RebuildTree(ctx sdk.Context) string {
 // was stored as "alice") and nodes left above the current capacity. On a tree
 // that is already a clean rebuild the digest does not change, and only a
 // changed digest has its attestations cleared. Returns the old and new digest.
+//
+// Cost: it touches every name and runs inside one block. Through the block's
+// cache store the time grows faster than the name count (about 2 s at 20k
+// names, 50 s at 120k, roughly an hour at 1M), so only call it while the name
+// count is small, as in the v0.7.6 upgrade (about 450 names). Do not reuse it
+// in a later upgrade without measuring at the name count of that time.
 func (k Keeper) ResetAndRebuildTree(ctx sdk.Context) (string, string) {
 	var oldDigest string
 	if sd, found := k.GetStateDigest(ctx); found {
