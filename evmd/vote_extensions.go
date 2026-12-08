@@ -4,6 +4,7 @@ import (
 	"encoding/hex"
 
 	abci "github.com/cometbft/cometbft/abci/types"
+	"github.com/cometbft/cometbft/crypto/tmhash"
 	"github.com/cometbft/cometbft/libs/protoio"
 	cmtproto "github.com/cometbft/cometbft/proto/tendermint/types"
 
@@ -48,6 +49,12 @@ func (app *EVMD) extendVoteHandler() sdk.ExtendVoteHandler {
 			ext.VrfBeacon = beacon.Beacon
 			ext.VrfBeaconHeight = beacon.Height
 		}
+		// The hash of the next height's validator set, exactly as the header of
+		// the block being voted on commits to it. Every correct validator voting
+		// at this height holds the same value (CometBFT rejects a block whose
+		// header carries another one), so a client that trusts one validator set
+		// can follow the set as it changes from these signed extensions.
+		ext.NextValidatorsHash = req.NextValidatorsHash
 		bz, err := ext.Marshal()
 		if err != nil {
 			return empty, nil
@@ -83,6 +90,9 @@ func (app *EVMD) verifyVoteExtensionHandler() sdk.VerifyVoteExtensionHandler {
 		if !vrfBeaconAcceptable(ext, latest, found) {
 			return reject, nil
 		}
+		if !nextValidatorsHashAcceptable(ext) {
+			return reject, nil
+		}
 		return accept, nil
 	}
 }
@@ -95,6 +105,17 @@ func vrfBeaconAcceptable(ext xidtypes.AttestationVoteExtension, latest vrftypes.
 		return true
 	}
 	return found && ext.VrfBeacon == latest.Beacon && ext.VrfBeaconHeight == latest.Height
+}
+
+// nextValidatorsHashAcceptable reports whether an extension's validator set
+// hash is well formed: absent (a validator on an older binary) or 32 bytes.
+// The value itself is NOT compared here: VerifyVoteExtension is not given the
+// header, and deriving the hash from staking state would turn any mismatch
+// with CometBFT's own computation into rejected precommits. A client counts
+// the voting power behind each value instead, so a wrong value from a faulty
+// validator is simply outvoted.
+func nextValidatorsHashAcceptable(ext xidtypes.AttestationVoteExtension) bool {
+	return len(ext.NextValidatorsHash) == 0 || len(ext.NextValidatorsHash) == tmhash.Size
 }
 
 // prepareProposalWithVoteExts wraps the EVM mempool's PrepareProposal, prepending

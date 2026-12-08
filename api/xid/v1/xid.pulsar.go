@@ -6041,15 +6041,16 @@ func (x *fastReflection_Attestation) ProtoMethods() *protoiface.Methods {
 }
 
 var (
-	md_AttestationVoteExtension                     protoreflect.MessageDescriptor
-	fd_AttestationVoteExtension_height              protoreflect.FieldDescriptor
-	fd_AttestationVoteExtension_block_time          protoreflect.FieldDescriptor
-	fd_AttestationVoteExtension_digest              protoreflect.FieldDescriptor
-	fd_AttestationVoteExtension_validator_cons_addr protoreflect.FieldDescriptor
-	fd_AttestationVoteExtension_ed25519_pubkey      protoreflect.FieldDescriptor
-	fd_AttestationVoteExtension_signature           protoreflect.FieldDescriptor
-	fd_AttestationVoteExtension_vrf_beacon          protoreflect.FieldDescriptor
-	fd_AttestationVoteExtension_vrf_beacon_height   protoreflect.FieldDescriptor
+	md_AttestationVoteExtension                      protoreflect.MessageDescriptor
+	fd_AttestationVoteExtension_height               protoreflect.FieldDescriptor
+	fd_AttestationVoteExtension_block_time           protoreflect.FieldDescriptor
+	fd_AttestationVoteExtension_digest               protoreflect.FieldDescriptor
+	fd_AttestationVoteExtension_validator_cons_addr  protoreflect.FieldDescriptor
+	fd_AttestationVoteExtension_ed25519_pubkey       protoreflect.FieldDescriptor
+	fd_AttestationVoteExtension_signature            protoreflect.FieldDescriptor
+	fd_AttestationVoteExtension_vrf_beacon           protoreflect.FieldDescriptor
+	fd_AttestationVoteExtension_vrf_beacon_height    protoreflect.FieldDescriptor
+	fd_AttestationVoteExtension_next_validators_hash protoreflect.FieldDescriptor
 )
 
 func init() {
@@ -6063,6 +6064,7 @@ func init() {
 	fd_AttestationVoteExtension_signature = md_AttestationVoteExtension.Fields().ByName("signature")
 	fd_AttestationVoteExtension_vrf_beacon = md_AttestationVoteExtension.Fields().ByName("vrf_beacon")
 	fd_AttestationVoteExtension_vrf_beacon_height = md_AttestationVoteExtension.Fields().ByName("vrf_beacon_height")
+	fd_AttestationVoteExtension_next_validators_hash = md_AttestationVoteExtension.Fields().ByName("next_validators_hash")
 }
 
 var _ protoreflect.Message = (*fastReflection_AttestationVoteExtension)(nil)
@@ -6178,6 +6180,12 @@ func (x *fastReflection_AttestationVoteExtension) Range(f func(protoreflect.Fiel
 			return
 		}
 	}
+	if len(x.NextValidatorsHash) != 0 {
+		value := protoreflect.ValueOfBytes(x.NextValidatorsHash)
+		if !f(fd_AttestationVoteExtension_next_validators_hash, value) {
+			return
+		}
+	}
 }
 
 // Has reports whether a field is populated.
@@ -6209,6 +6217,8 @@ func (x *fastReflection_AttestationVoteExtension) Has(fd protoreflect.FieldDescr
 		return x.VrfBeacon != ""
 	case "xid.v1.AttestationVoteExtension.vrf_beacon_height":
 		return x.VrfBeaconHeight != uint64(0)
+	case "xid.v1.AttestationVoteExtension.next_validators_hash":
+		return len(x.NextValidatorsHash) != 0
 	default:
 		if fd.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: xid.v1.AttestationVoteExtension"))
@@ -6241,6 +6251,8 @@ func (x *fastReflection_AttestationVoteExtension) Clear(fd protoreflect.FieldDes
 		x.VrfBeacon = ""
 	case "xid.v1.AttestationVoteExtension.vrf_beacon_height":
 		x.VrfBeaconHeight = uint64(0)
+	case "xid.v1.AttestationVoteExtension.next_validators_hash":
+		x.NextValidatorsHash = nil
 	default:
 		if fd.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: xid.v1.AttestationVoteExtension"))
@@ -6281,6 +6293,9 @@ func (x *fastReflection_AttestationVoteExtension) Get(descriptor protoreflect.Fi
 	case "xid.v1.AttestationVoteExtension.vrf_beacon_height":
 		value := x.VrfBeaconHeight
 		return protoreflect.ValueOfUint64(value)
+	case "xid.v1.AttestationVoteExtension.next_validators_hash":
+		value := x.NextValidatorsHash
+		return protoreflect.ValueOfBytes(value)
 	default:
 		if descriptor.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: xid.v1.AttestationVoteExtension"))
@@ -6317,6 +6332,8 @@ func (x *fastReflection_AttestationVoteExtension) Set(fd protoreflect.FieldDescr
 		x.VrfBeacon = value.Interface().(string)
 	case "xid.v1.AttestationVoteExtension.vrf_beacon_height":
 		x.VrfBeaconHeight = value.Uint()
+	case "xid.v1.AttestationVoteExtension.next_validators_hash":
+		x.NextValidatorsHash = value.Bytes()
 	default:
 		if fd.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: xid.v1.AttestationVoteExtension"))
@@ -6353,6 +6370,8 @@ func (x *fastReflection_AttestationVoteExtension) Mutable(fd protoreflect.FieldD
 		panic(fmt.Errorf("field vrf_beacon of message xid.v1.AttestationVoteExtension is not mutable"))
 	case "xid.v1.AttestationVoteExtension.vrf_beacon_height":
 		panic(fmt.Errorf("field vrf_beacon_height of message xid.v1.AttestationVoteExtension is not mutable"))
+	case "xid.v1.AttestationVoteExtension.next_validators_hash":
+		panic(fmt.Errorf("field next_validators_hash of message xid.v1.AttestationVoteExtension is not mutable"))
 	default:
 		if fd.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: xid.v1.AttestationVoteExtension"))
@@ -6382,6 +6401,8 @@ func (x *fastReflection_AttestationVoteExtension) NewField(fd protoreflect.Field
 		return protoreflect.ValueOfString("")
 	case "xid.v1.AttestationVoteExtension.vrf_beacon_height":
 		return protoreflect.ValueOfUint64(uint64(0))
+	case "xid.v1.AttestationVoteExtension.next_validators_hash":
+		return protoreflect.ValueOfBytes(nil)
 	default:
 		if fd.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: xid.v1.AttestationVoteExtension"))
@@ -6480,6 +6501,10 @@ func (x *fastReflection_AttestationVoteExtension) ProtoMethods() *protoiface.Met
 		if x.VrfBeaconHeight != 0 {
 			n += 1 + runtime.Sov(uint64(x.VrfBeaconHeight))
 		}
+		l = len(x.NextValidatorsHash)
+		if l > 0 {
+			n += 1 + l + runtime.Sov(uint64(l))
+		}
 		if x.unknownFields != nil {
 			n += len(x.unknownFields)
 		}
@@ -6508,6 +6533,13 @@ func (x *fastReflection_AttestationVoteExtension) ProtoMethods() *protoiface.Met
 		if x.unknownFields != nil {
 			i -= len(x.unknownFields)
 			copy(dAtA[i:], x.unknownFields)
+		}
+		if len(x.NextValidatorsHash) > 0 {
+			i -= len(x.NextValidatorsHash)
+			copy(dAtA[i:], x.NextValidatorsHash)
+			i = runtime.EncodeVarint(dAtA, i, uint64(len(x.NextValidatorsHash)))
+			i--
+			dAtA[i] = 0x4a
 		}
 		if x.VrfBeaconHeight != 0 {
 			i = runtime.EncodeVarint(dAtA, i, uint64(x.VrfBeaconHeight))
@@ -6825,6 +6857,40 @@ func (x *fastReflection_AttestationVoteExtension) ProtoMethods() *protoiface.Met
 						break
 					}
 				}
+			case 9:
+				if wireType != 2 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field NextValidatorsHash", wireType)
+				}
+				var byteLen int
+				for shift := uint(0); ; shift += 7 {
+					if shift >= 64 {
+						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
+					}
+					if iNdEx >= l {
+						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
+					}
+					b := dAtA[iNdEx]
+					iNdEx++
+					byteLen |= int(b&0x7F) << shift
+					if b < 0x80 {
+						break
+					}
+				}
+				if byteLen < 0 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
+				}
+				postIndex := iNdEx + byteLen
+				if postIndex < 0 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
+				}
+				if postIndex > l {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
+				}
+				x.NextValidatorsHash = append(x.NextValidatorsHash[:0], dAtA[iNdEx:postIndex]...)
+				if x.NextValidatorsHash == nil {
+					x.NextValidatorsHash = []byte{}
+				}
+				iNdEx = postIndex
 			default:
 				iNdEx = preIndex
 				skippy, err := runtime.Skip(dAtA[iNdEx:])
@@ -7542,6 +7608,14 @@ type AttestationVoteExtension struct {
 	// RPC endpoint that served it. Empty when x/vrf is disabled.
 	VrfBeacon       string `protobuf:"bytes,7,opt,name=vrf_beacon,json=vrfBeacon,proto3" json:"vrf_beacon,omitempty"`
 	VrfBeaconHeight uint64 `protobuf:"varint,8,opt,name=vrf_beacon_height,json=vrfBeaconHeight,proto3" json:"vrf_beacon_height,omitempty"`
+	// next_validators_hash is the hash of the validator set of the NEXT height,
+	// as the header of the block being voted on commits to it (CometBFT's
+	// NextValidatorsHash, 32 bytes). Signed with the rest of the extension by
+	// the validator's consensus key, so a client that trusts one validator set
+	// can follow the set as it changes from signed vote extensions alone,
+	// without verifying block headers. Empty from a validator on an older
+	// binary.
+	NextValidatorsHash []byte `protobuf:"bytes,9,opt,name=next_validators_hash,json=nextValidatorsHash,proto3" json:"next_validators_hash,omitempty"`
 }
 
 func (x *AttestationVoteExtension) Reset() {
@@ -7618,6 +7692,13 @@ func (x *AttestationVoteExtension) GetVrfBeaconHeight() uint64 {
 		return x.VrfBeaconHeight
 	}
 	return 0
+}
+
+func (x *AttestationVoteExtension) GetNextValidatorsHash() []byte {
+	if x != nil {
+		return x.NextValidatorsHash
+	}
+	return nil
 }
 
 var File_xid_v1_xid_proto protoreflect.FileDescriptor
@@ -7716,7 +7797,7 @@ var file_xid_v1_xid_proto_rawDesc = []byte{
 	0x76, 0x6f, 0x74, 0x65, 0x5f, 0x65, 0x78, 0x74, 0x65, 0x6e, 0x73, 0x69, 0x6f, 0x6e, 0x18, 0x08,
 	0x20, 0x01, 0x28, 0x0c, 0x52, 0x0d, 0x76, 0x6f, 0x74, 0x65, 0x45, 0x78, 0x74, 0x65, 0x6e, 0x73,
 	0x69, 0x6f, 0x6e, 0x12, 0x14, 0x0a, 0x05, 0x72, 0x6f, 0x75, 0x6e, 0x64, 0x18, 0x09, 0x20, 0x01,
-	0x28, 0x04, 0x52, 0x05, 0x72, 0x6f, 0x75, 0x6e, 0x64, 0x22, 0xa9, 0x02, 0x0a, 0x18, 0x41, 0x74,
+	0x28, 0x04, 0x52, 0x05, 0x72, 0x6f, 0x75, 0x6e, 0x64, 0x22, 0xdb, 0x02, 0x0a, 0x18, 0x41, 0x74,
 	0x74, 0x65, 0x73, 0x74, 0x61, 0x74, 0x69, 0x6f, 0x6e, 0x56, 0x6f, 0x74, 0x65, 0x45, 0x78, 0x74,
 	0x65, 0x6e, 0x73, 0x69, 0x6f, 0x6e, 0x12, 0x16, 0x0a, 0x06, 0x68, 0x65, 0x69, 0x67, 0x68, 0x74,
 	0x18, 0x01, 0x20, 0x01, 0x28, 0x04, 0x52, 0x06, 0x68, 0x65, 0x69, 0x67, 0x68, 0x74, 0x12, 0x1d,
@@ -7735,14 +7816,17 @@ var file_xid_v1_xid_proto_rawDesc = []byte{
 	0x76, 0x72, 0x66, 0x42, 0x65, 0x61, 0x63, 0x6f, 0x6e, 0x12, 0x2a, 0x0a, 0x11, 0x76, 0x72, 0x66,
 	0x5f, 0x62, 0x65, 0x61, 0x63, 0x6f, 0x6e, 0x5f, 0x68, 0x65, 0x69, 0x67, 0x68, 0x74, 0x18, 0x08,
 	0x20, 0x01, 0x28, 0x04, 0x52, 0x0f, 0x76, 0x72, 0x66, 0x42, 0x65, 0x61, 0x63, 0x6f, 0x6e, 0x48,
-	0x65, 0x69, 0x67, 0x68, 0x74, 0x42, 0x6e, 0x0a, 0x0a, 0x63, 0x6f, 0x6d, 0x2e, 0x78, 0x69, 0x64,
-	0x2e, 0x76, 0x31, 0x42, 0x08, 0x58, 0x69, 0x64, 0x50, 0x72, 0x6f, 0x74, 0x6f, 0x50, 0x01, 0x5a,
-	0x1d, 0x63, 0x6f, 0x73, 0x6d, 0x6f, 0x73, 0x73, 0x64, 0x6b, 0x2e, 0x69, 0x6f, 0x2f, 0x61, 0x70,
-	0x69, 0x2f, 0x78, 0x69, 0x64, 0x2f, 0x76, 0x31, 0x3b, 0x78, 0x69, 0x64, 0x76, 0x31, 0xa2, 0x02,
-	0x03, 0x58, 0x58, 0x58, 0xaa, 0x02, 0x06, 0x58, 0x69, 0x64, 0x2e, 0x56, 0x31, 0xca, 0x02, 0x06,
-	0x58, 0x69, 0x64, 0x5c, 0x56, 0x31, 0xe2, 0x02, 0x12, 0x58, 0x69, 0x64, 0x5c, 0x56, 0x31, 0x5c,
-	0x47, 0x50, 0x42, 0x4d, 0x65, 0x74, 0x61, 0x64, 0x61, 0x74, 0x61, 0xea, 0x02, 0x07, 0x58, 0x69,
-	0x64, 0x3a, 0x3a, 0x56, 0x31, 0x62, 0x06, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x33,
+	0x65, 0x69, 0x67, 0x68, 0x74, 0x12, 0x30, 0x0a, 0x14, 0x6e, 0x65, 0x78, 0x74, 0x5f, 0x76, 0x61,
+	0x6c, 0x69, 0x64, 0x61, 0x74, 0x6f, 0x72, 0x73, 0x5f, 0x68, 0x61, 0x73, 0x68, 0x18, 0x09, 0x20,
+	0x01, 0x28, 0x0c, 0x52, 0x12, 0x6e, 0x65, 0x78, 0x74, 0x56, 0x61, 0x6c, 0x69, 0x64, 0x61, 0x74,
+	0x6f, 0x72, 0x73, 0x48, 0x61, 0x73, 0x68, 0x42, 0x6e, 0x0a, 0x0a, 0x63, 0x6f, 0x6d, 0x2e, 0x78,
+	0x69, 0x64, 0x2e, 0x76, 0x31, 0x42, 0x08, 0x58, 0x69, 0x64, 0x50, 0x72, 0x6f, 0x74, 0x6f, 0x50,
+	0x01, 0x5a, 0x1d, 0x63, 0x6f, 0x73, 0x6d, 0x6f, 0x73, 0x73, 0x64, 0x6b, 0x2e, 0x69, 0x6f, 0x2f,
+	0x61, 0x70, 0x69, 0x2f, 0x78, 0x69, 0x64, 0x2f, 0x76, 0x31, 0x3b, 0x78, 0x69, 0x64, 0x76, 0x31,
+	0xa2, 0x02, 0x03, 0x58, 0x58, 0x58, 0xaa, 0x02, 0x06, 0x58, 0x69, 0x64, 0x2e, 0x56, 0x31, 0xca,
+	0x02, 0x06, 0x58, 0x69, 0x64, 0x5c, 0x56, 0x31, 0xe2, 0x02, 0x12, 0x58, 0x69, 0x64, 0x5c, 0x56,
+	0x31, 0x5c, 0x47, 0x50, 0x42, 0x4d, 0x65, 0x74, 0x61, 0x64, 0x61, 0x74, 0x61, 0xea, 0x02, 0x07,
+	0x58, 0x69, 0x64, 0x3a, 0x3a, 0x56, 0x31, 0x62, 0x06, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x33,
 }
 
 var (
