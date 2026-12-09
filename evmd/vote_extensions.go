@@ -69,8 +69,10 @@ func (app *EVMD) extendVoteHandler() sdk.ExtendVoteHandler {
 		}
 		// The latest VRF beacon rides along, signed with the rest of the
 		// extension by CometBFT, so a light client can prove a beacon from the
-		// extensions the next block carries.
-		if beacon, found := app.VRFKeeper.GetLatestBeacon(ctx); found {
+		// extensions the next block carries. Not while x/vrf is disabled: the
+		// stored latest beacon is then an old one and must not be attested as
+		// current.
+		if beacon, found := app.VRFKeeper.GetLatestBeacon(ctx); found && app.VRFKeeper.GetParams(ctx).Enabled {
 			ext.VrfBeacon = beacon.Beacon
 			ext.VrfBeaconHeight = beacon.Height
 		}
