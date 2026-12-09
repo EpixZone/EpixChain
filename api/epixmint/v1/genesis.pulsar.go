@@ -1952,22 +1952,37 @@ type Params struct {
 	sizeCache     protoimpl.SizeCache
 	unknownFields protoimpl.UnknownFields
 
-	// mint_denom is the denomination of the coin to mint.
+	// mint_denom is the denomination of the coin to mint. It is set at genesis
+	// and MsgUpdateParams cannot change it.
 	MintDenom string `protobuf:"bytes,1,opt,name=mint_denom,json=mintDenom,proto3" json:"mint_denom,omitempty"`
-	// initial_annual_mint_amount is the starting amount of tokens to mint in the first year.
+	// initial_annual_mint_amount is the annual emission rate at the start of the
+	// emission schedule. The rate decays from the first block, so less than this
+	// amount is minted in the first year. It must be positive and cannot exceed
+	// max_supply.
 	InitialAnnualMintAmount string `protobuf:"bytes,2,opt,name=initial_annual_mint_amount,json=initialAnnualMintAmount,proto3" json:"initial_annual_mint_amount,omitempty"`
-	// annual_reduction_rate is the percentage reduction in minting per year (e.g., 0.25 for 25%).
+	// annual_reduction_rate is the reduction of the emission rate per year as a
+	// fraction (e.g., 0.25 for 25%). It applies for the first 20 years of the
+	// schedule. After that the rate stays constant.
 	AnnualReductionRate string `protobuf:"bytes,3,opt,name=annual_reduction_rate,json=annualReductionRate,proto3" json:"annual_reduction_rate,omitempty"`
-	// block_time_seconds is the expected block time in seconds for calculating blocks per year.
+	// block_time_seconds is the expected block time in seconds for calculating
+	// blocks per year. The module mints a fixed amount per block and does not
+	// measure real block times, so this value has to be kept in line with the
+	// block time the validators really produce.
 	BlockTimeSeconds uint64 `protobuf:"varint,4,opt,name=block_time_seconds,json=blockTimeSeconds,proto3" json:"block_time_seconds,omitempty"`
-	// max_supply is the maximum total supply that can ever be minted.
+	// max_supply is the ceiling on the total supply of mint_denom. Nothing is
+	// minted while the supply is at or above it. It is not a budget of coins
+	// that can ever be minted: coins that are burned make room under it and are
+	// minted again later. It must be positive.
 	MaxSupply string `protobuf:"bytes,5,opt,name=max_supply,json=maxSupply,proto3" json:"max_supply,omitempty"`
 	// community_pool_rate is the percentage of minted tokens allocated to the community pool.
 	CommunityPoolRate string `protobuf:"bytes,6,opt,name=community_pool_rate,json=communityPoolRate,proto3" json:"community_pool_rate,omitempty"`
 	// staking_rewards_rate is the percentage of minted tokens allocated to staking rewards.
 	StakingRewardsRate string `protobuf:"bytes,7,opt,name=staking_rewards_rate,json=stakingRewardsRate,proto3" json:"staking_rewards_rate,omitempty"`
 	// min_validator_self_delegation is the minimum amount of tokens a validator must self-delegate
-	// to create a validator. This is enforced network-wide and cannot be bypassed.
+	// to create a validator. It is enforced by a staking hook for every new
+	// validator, however the MsgCreateValidator reaches the chain. Validators
+	// that already exist and genesis validators are not checked. It must be
+	// positive.
 	MinValidatorSelfDelegation string `protobuf:"bytes,8,opt,name=min_validator_self_delegation,json=minValidatorSelfDelegation,proto3" json:"min_validator_self_delegation,omitempty"`
 }
 

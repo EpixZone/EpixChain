@@ -73,8 +73,9 @@ func NewMintGenesisState() *minttypes.GenesisState {
 
 // NewEpixMintGenesisState returns the default genesis state for the epixmint module.
 //
-// NOTE: for the Epix chain implementation we are setting up the dynamic minting parameters
-// starting at 10.527 billion EPIX in year 1 with 25% annual reduction until 42 billion max supply.
+// NOTE: for the Epix chain implementation we are setting up the dynamic minting parameters:
+// an emission rate that starts at 10.527 billion EPIX per year and falls by 25% per year
+// for 20 years, a constant tail emission after that and a 42 billion max supply.
 func NewEpixMintGenesisState() *epixminttypes.GenesisState {
 	return epixminttypes.DefaultGenesisState()
 }

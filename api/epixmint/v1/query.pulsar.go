@@ -4861,7 +4861,9 @@ type QueryInflationResponse struct {
 	sizeCache     protoimpl.SizeCache
 	unknownFields protoimpl.UnknownFields
 
-	// inflation is the current inflation rate as a percentage
+	// inflation is the current annual emission divided by the current supply,
+	// as a fraction: 0.25 means 25% per year. It is zero once the supply has
+	// reached max_supply.
 	Inflation string `protobuf:"bytes,1,opt,name=inflation,proto3" json:"inflation,omitempty"`
 }
 
@@ -4925,7 +4927,8 @@ type QueryAnnualProvisionsResponse struct {
 	sizeCache     protoimpl.SizeCache
 	unknownFields protoimpl.UnknownFields
 
-	// annual_provisions is the current annual provisions
+	// annual_provisions is the current annual emission rate in base units. It
+	// is never more than the room left under max_supply.
 	AnnualProvisions string `protobuf:"bytes,1,opt,name=annual_provisions,json=annualProvisions,proto3" json:"annual_provisions,omitempty"`
 }
 
@@ -5053,7 +5056,8 @@ type QueryMaxSupplyResponse struct {
 	sizeCache     protoimpl.SizeCache
 	unknownFields protoimpl.UnknownFields
 
-	// max_supply is the maximum total supply that can ever be minted
+	// max_supply is the ceiling on the total supply of the mint denomination.
+	// Nothing is minted while the supply is at or above it.
 	MaxSupply string `protobuf:"bytes,1,opt,name=max_supply,json=maxSupply,proto3" json:"max_supply,omitempty"`
 }
 

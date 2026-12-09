@@ -55,7 +55,7 @@ EpixChain launched with a commitment to fairness and decentralization:
 - **No Investors**: Zero venture capital or private investor allocations
 - **No Team Funds**: No pre-allocated tokens for the development team
 - **Community First**: 23 million EPIX airdropped to snapshot holders
-- **Transparent Tokenomics**: Clear emission schedule reaching 42B max supply over 20 years
+- **Transparent Tokenomics**: Clear emission schedule with a 25% annual reduction for 20 years, a small tail emission after that and a 42B max supply
 
 ## Technical Excellence
 

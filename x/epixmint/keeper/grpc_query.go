@@ -98,7 +98,7 @@ func (k Keeper) CurrentSupply(c context.Context, req *types.QueryCurrentSupplyRe
 	}, nil
 }
 
-// MaxSupply returns the maximum supply that can ever be minted.
+// MaxSupply returns the ceiling on the total supply of the mint denomination.
 func (k Keeper) MaxSupply(c context.Context, req *types.QueryMaxSupplyRequest) (*types.QueryMaxSupplyResponse, error) {
 	if req == nil {
 		return nil, status.Error(codes.InvalidArgument, "invalid request")

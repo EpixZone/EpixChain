@@ -1,6 +1,6 @@
 # EpixChain Tokenomics
 
-EpixChain features a carefully designed tokenomics model that balances fair distribution, sustainable growth, and long-term value creation. Our custom EpixMint module implements dynamic token emission with exponential decay to reach a maximum supply of 42 billion EPIX over 20 years.
+EpixChain features a carefully designed tokenomics model that balances fair distribution, sustainable growth, and long-term value creation. Our custom EpixMint module implements dynamic token emission: the emission rate falls by 25% per year for 20 years and then stays at a small constant tail rate until the maximum supply of 42 billion EPIX is reached. About 36.75 billion EPIX exists after 20 years, and the cap is reached around year 177.
 
 ## Token Overview
 
@@ -14,7 +14,7 @@ EpixChain features a carefully designed tokenomics model that balances fair dist
 | **Base Denomination** | aepix (1 EPIX = 10^18 aepix) |
 | **Maximum Supply** | 42,000,000,000 EPIX (42 billion) |
 | **Genesis Supply** | 23,689,538 EPIX |
-| **Initial Annual Emission** | 10.527 billion EPIX (Year 1) |
+| **Initial Annual Emission Rate** | 10.527 billion EPIX per year at genesis (about 9.21 billion EPIX minted in year 1) |
 | **Emission Reduction** | 25% annually |
 
 ## Fair Launch Model
@@ -57,32 +57,36 @@ graph LR
 
 ### Annual Emission Breakdown
 
-| Year | Annual Emission (EPIX) | Cumulative Supply (EPIX) | Reduction Rate |
-|------|----------------------|-------------------------|----------------|
-| 0 (Genesis) | - | 23,689,538 | - |
-| 1 | 10,527,000,000 | 10,550,689,538 | - |
-| 2 | 7,895,250,000 | 18,445,939,538 | 25% |
-| 3 | 5,921,437,500 | 24,367,377,038 | 25% |
-| 4 | 4,441,078,125 | 28,808,455,163 | 25% |
-| 5 | 3,330,808,594 | 32,139,263,757 | 25% |
-| 10 | 1,113,586,426 | 39,234,567,890 | 25% |
-| 15 | 372,195,476 | 41,456,789,123 | 25% |
-| 20 | 124,398,492 | 42,000,000,000 | 25% |
+| Year | Rate at start of year (EPIX/year) | Minted in the year (EPIX) | Cumulative supply (EPIX) |
+|------|----------------------------------|--------------------------|-------------------------|
+| 0 (Genesis) | - | - | 23,689,538 |
+| 1 | 10,527,000,000 | 9,211,124,750 | 9,234,814,288 |
+| 2 | 7,895,250,000 | 6,908,343,562 | 16,143,157,850 |
+| 3 | 5,921,437,500 | 5,181,257,672 | 21,324,415,522 |
+| 4 | 4,441,078,125 | 3,885,943,254 | 25,210,358,775 |
+| 5 | 3,330,808,594 | 2,914,457,440 | 28,124,816,216 |
+| 10 | 790,416,492 | 691,614,412 | 34,793,345,300 |
+| 15 | 187,569,539 | 164,123,342 | 36,375,818,511 |
+| 20 | 44,511,131 | 38,947,238 | 36,751,346,821 |
+| 21 and later | 33,383,348 | 33,383,348 | 42,000,000,000 around year 177 |
+
+The emission rate is reduced a little every block, not once a year, so the rate is already below 10.527 billion EPIX per year after the first block and each year mints 87.5% of the rate it starts with. From year 20 on the rate stays at about 33.4 million EPIX per year. Years are schedule years: 31,536,000 / `block_time_seconds` blocks each (5,256,000 blocks at 6 seconds).
 
 ### Key Features
 
-**Block-Time Awareness**
-- Emission calculations adjust for actual block times
-- Maintains consistent annual emission regardless of consensus changes
-- Governance can modify block time parameters
+**Emission per Block**
+- A fixed amount is minted per block: the current annual rate divided by the blocks per year that the `block_time_seconds` parameter gives
+- The chain does not measure real block times. If blocks are made faster or slower than `block_time_seconds` says, more or less is minted per real year by the same ratio
+- When governance changes `block_time_seconds`, the amount per block changes so the annual rate stays the same, and the chain stays at the same point of the schedule
 
 **Maximum Supply Protection**
-- Hard cap at 42 billion EPIX
-- Automatic emission reduction as cap approaches
-- No possibility of exceeding maximum supply
+- Nothing is minted while the total supply is at or above 42 billion EPIX
+- The last mint before the cap is cut down to the room that is left
+- The cap is on the supply that exists. Coins that are burned, such as xID registration fees, make room under the cap and are minted again later through the tail emission
 
-**Smooth Exponential Decay**
-- 25% annual reduction in emission rate
+**Smooth Decay**
+- 25% annual reduction in emission rate for 20 years, applied every block
+- Constant tail emission of about 33.4 million EPIX per year after that
 - Predictable long-term supply schedule
 - Balances early adoption incentives with long-term sustainability
 

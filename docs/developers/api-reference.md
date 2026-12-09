@@ -217,26 +217,31 @@ GET /cosmos/gov/v1beta1/proposals/{proposal_id}/votes
 
 **Get Parameters**
 ```bash
-GET /epixmint/v1/params
+GET /epix/mint/v1beta1/params
 
 # Response
 {
   "params": {
     "mint_denom": "aepix",
-    "blocks_per_year": "5256000",
+    "initial_annual_mint_amount": "10527000000000000000000000000",
+    "annual_reduction_rate": "0.250000000000000000",
+    "block_time_seconds": "6",
     "max_supply": "42000000000000000000000000000",
-    "annual_reduction_factor": "0.750000000000000000"
+    "community_pool_rate": "0.020000000000000000",
+    "staking_rewards_rate": "0.980000000000000000",
+    "min_validator_self_delegation": "1000000000000000000000000"
   }
 }
 ```
 
 **Get Annual Provisions**
 ```bash
-GET /epixmint/v1/annual_provisions
+GET /epix/mint/v1beta1/annual_provisions
 
-# Response
+# Response: the current annual emission rate in aepix. It falls every block
+# and is never more than the room left under max_supply.
 {
-  "annual_provisions": "10527000000000000000000000000"
+  "annual_provisions": "10526999499286529680365296803"
 }
 ```
 

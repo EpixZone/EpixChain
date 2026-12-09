@@ -48,13 +48,14 @@ func (s *IntegrationTestSuite) TestTokenomicsCalculations() {
 func (s *IntegrationTestSuite) TestTwentyYearProjection() {
 	params := types.DefaultParams()
 
-	// Calculate total tokens that would be minted over 20 years using geometric series
-	// Total = a * (1 - r^n) / (1 - r) where a = 10.527B, r = 0.75, n = 20
-	a := 10.527e9 // 10.527 billion EPIX
+	// The rate falls in a straight line inside each year, from a to a*r, so a
+	// year mints (1+r)/2 = 87.5% of the rate it starts with. Over n years:
+	// Total = a * (1+r)/2 * (1 - r^n) / (1 - r) where a = 10.527B, r = 0.75, n = 20
+	a := 10.527e9 // 10.527 billion EPIX per year at genesis
 	r := 0.75     // retention rate (1 - 0.25)
 	n := 20.0     // 20 years
 
-	totalMintedFloat := a * (1 - math.Pow(r, n)) / (1 - r)
+	totalMintedFloat := a * (1 + r) / 2 * (1 - math.Pow(r, n)) / (1 - r)
 	// Convert to aepix more carefully to avoid precision issues
 	totalMintedBigFloat := big.NewFloat(totalMintedFloat)
 	totalMintedBigFloat.Mul(totalMintedBigFloat, big.NewFloat(1e18))
@@ -68,26 +69,28 @@ func (s *IntegrationTestSuite) TestTwentyYearProjection() {
 	// Total supply after 20 years
 	finalSupply := genesisSupply.Add(totalMinted)
 
-	// The dynamic emission approach should reach close to 42B
-	// The max supply protection will ensure we don't exceed 42B
-	s.Require().True(finalSupply.LTE(params.MaxSupply),
-		"Final supply %s should not exceed max supply %s",
-		finalSupply.String(), params.MaxSupply.String())
+	// About 36.75B EPIX exists after 20 years. The rest of the 42B is minted
+	// by the tail emission.
+	low, _ := sdkmath.NewIntFromString("36700000000000000000000000000")  // 36.7B EPIX in aepix
+	high, _ := sdkmath.NewIntFromString("36800000000000000000000000000") // 36.8B EPIX in aepix
+	s.Require().True(finalSupply.GT(low) && finalSupply.LT(high),
+		"supply after 20 years %s should be about 36.75B EPIX", finalSupply.String())
+	s.Require().True(finalSupply.LT(params.MaxSupply))
 
-	// Should be close to max supply (within 1B EPIX)
-	difference := params.MaxSupply.Sub(finalSupply)
-	maxDifference, _ := sdkmath.NewIntFromString("1000000000000000000000000000") // 1B EPIX in aepix
-	s.Require().True(difference.LTE(maxDifference),
-		"Difference %s should be within 1B EPIX of max supply",
-		difference.String())
+	// The tail rate of a * r^20, about 33.4M EPIX per year, needs about 157
+	// more years to fill the gap.
+	tailRate := a * math.Pow(r, n)
+	s.Require().InDelta(33.38e6, tailRate, 0.01e6)
+	gap := 42e9 - 23689538 - totalMintedFloat
+	s.Require().InDelta(157, gap/tailRate, 1)
 }
 
 func (s *IntegrationTestSuite) TestMintingStopsAtMaxSupply() {
 	params := types.DefaultParams()
 
-	// With dynamic emission and 25% annual reduction, it should take approximately 20 years
-	// to reach max supply. The exact calculation is complex due to exponential decay,
-	// but we can verify the parameters are set up for this timeframe.
+	// With a 25% annual reduction for 20 years and the tail emission after
+	// that, max supply is reached about 177 years after genesis. Verify the
+	// parameters that schedule is built on.
 
 	// Verify annual reduction rate is 25%
 	expectedReductionRate := sdkmath.LegacyMustNewDecFromStr("0.25")

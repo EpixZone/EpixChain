@@ -146,7 +146,7 @@ func GetCurrentSupplyCmd() *cobra.Command {
 func GetMaxSupplyCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "max-supply",
-		Short: "Query the maximum total supply that can ever be minted",
+		Short: "Query the maximum supply (the ceiling on the total supply of the mint denomination)",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			clientCtx, err := client.GetClientQueryContext(cmd)

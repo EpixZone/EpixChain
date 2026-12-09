@@ -103,25 +103,6 @@ func TestEmissionCalculation(t *testing.T) {
 	}
 }
 
-func TestTwentyYearEmissionTotal(t *testing.T) {
-	// Test that the total emission over 20 years approaches 42B EPIX
-	// Calculate total using geometric series formula
-	// Total = a * (1 - r^n) / (1 - r)
-	// Where: a = 10.527B, r = 0.75, n = 20
-
-	a := 10.527e9 // 10.527 billion
-	r := 0.75     // retention rate (1 - 0.25)
-	n := 20.0     // 20 years
-
-	total := a * (1 - math.Pow(r, n)) / (1 - r)
-
-	// Should be very close to 42 billion (allowing for some precision differences)
-	require.InDelta(t, 42.0e9, total, 0.2e9, "Total emission over 20 years should be ~42B EPIX")
-
-	// Verify it's close to 42B (the max supply protection will ensure we don't exceed 42B)
-	require.InDelta(t, 42.0e9, total, 0.5e9, "Total should be close to 42B")
-}
-
 func TestEmissionRateDecrease(t *testing.T) {
 	// Test that emission rate decreases each year by approximately 25%
 	initialAmount := 10.527e9 // 10.527 billion EPIX
