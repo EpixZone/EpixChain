@@ -33,6 +33,10 @@ These calls worked before and fail now.
   bytes of the address hash) is already used by another address fails with
   `ErrIdentityAlreadyLinked`. Before, it replaced the other address's record.
   Two real addresses are very unlikely to clash.
+- **Name length params.** `MsgUpdateParams` and genesis refuse a
+  `max_name_length` above 64, and with it a `min_name_length` above 64. A
+  name is never longer than 64 characters, so a larger maximum had no effect
+  and a larger minimum refused every registration.
 - **Case in `MsgSetRlnCommitment`.** The name and TLD are now lowercased like
   in every other message, so `Alice.EPIX` finds `alice.epix`.
 

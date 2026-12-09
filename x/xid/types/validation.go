@@ -46,13 +46,19 @@ func NormalizeTLD(tld string) string {
 	return strings.ToLower(tld)
 }
 
+// MaxNameLabelLength is the longest name label any message accepts, in
+// characters. The max_name_length param can only narrow it: a param above it
+// would have no effect, and a min_name_length above it would refuse every
+// registration.
+const MaxNameLabelLength = 64
+
 // ValidateName checks that a name label is valid
 func ValidateName(name string) error {
 	if len(name) == 0 {
 		return ErrInvalidName.Wrap("name cannot be empty")
 	}
-	if len(name) > 64 {
-		return ErrInvalidName.Wrap("name exceeds maximum length of 64 characters")
+	if len(name) > MaxNameLabelLength {
+		return ErrInvalidName.Wrapf("name exceeds maximum length of %d characters", MaxNameLabelLength)
 	}
 	name = strings.ToLower(name)
 	if !nameRegex.MatchString(name) {

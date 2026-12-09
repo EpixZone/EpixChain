@@ -255,3 +255,29 @@ func (s *MsgServerTestSuite) TestRecordsOfTheOldPrecompile_CanBeRemoved() {
 	// The state without the records exports as a valid genesis.
 	s.Require().NoError(xid.ExportGenesis(s.ctx, s.keeper).Validate())
 }
+
+// A param update with name lengths above the 64 character limit of a name is
+// refused. A min_name_length above it used to be stored, and from then on
+// every registration failed.
+func (s *MsgServerTestSuite) TestUpdateParams_RefusesNameLengthsAboveTheNameLimit() {
+	authority := authtypes.NewModuleAddress("gov").String()
+	before := s.keeper.GetParams(s.ctx)
+
+	for _, params := range []types.Params{
+		{FeeDenom: before.FeeDenom, MinNameLength: 100, MaxNameLength: 100},
+		{FeeDenom: before.FeeDenom, MinNameLength: 1, MaxNameLength: types.MaxNameLabelLength + 1},
+	} {
+		_, err := s.keeper.UpdateParams(s.ctx, &types.MsgUpdateParams{Authority: authority, Params: params})
+		s.Require().ErrorContains(err, "max name length")
+		s.Require().Equal(before, s.keeper.GetParams(s.ctx))
+	}
+	_, err := s.keeper.RegisterName(s.ctx, &types.MsgRegisterName{Owner: s.alice.String(), Name: "second", Tld: "epix"})
+	s.Require().NoError(err)
+
+	// The limit itself is accepted.
+	_, err = s.keeper.UpdateParams(s.ctx, &types.MsgUpdateParams{
+		Authority: authority,
+		Params:    types.Params{FeeDenom: before.FeeDenom, MinNameLength: 2, MaxNameLength: types.MaxNameLabelLength},
+	})
+	s.Require().NoError(err)
+}

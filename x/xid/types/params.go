@@ -9,7 +9,7 @@ import (
 const (
 	DefaultFeeDenom             = "aepix"
 	DefaultMinNameLength        = 1
-	DefaultMaxNameLength        = 64
+	DefaultMaxNameLength        = MaxNameLabelLength
 	DefaultAttestationThreshold = uint64(0) // 0 = use 2/3 of bonded validators
 	DefaultAttestationEnabled   = true
 )
@@ -63,6 +63,12 @@ func (p Params) Validate() error {
 	}
 	if p.MinNameLength > p.MaxNameLength {
 		return fmt.Errorf("min name length (%d) must not exceed max name length (%d)", p.MinNameLength, p.MaxNameLength)
+	}
+	// ValidateName refuses a longer name whatever the params say. With the
+	// check above this also keeps min name length within the limit, so the
+	// params can never refuse every name.
+	if p.MaxNameLength > MaxNameLabelLength {
+		return fmt.Errorf("max name length (%d) must not exceed %d", p.MaxNameLength, MaxNameLabelLength)
 	}
 	return nil
 }
