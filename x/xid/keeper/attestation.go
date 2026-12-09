@@ -31,19 +31,28 @@ func (k Keeper) SubmitAttestation(ctx sdk.Context, msg *types.MsgAttestStateDige
 		return errorsmod.Wrapf(types.ErrDigestMismatch, "expected %s, got %s", currentDigest.Digest, msg.Digest)
 	}
 
-	// Verify signer is an active bonded validator
-	if !k.isActiveBondedValidator(ctx, msg.Signer) {
+	// The attestation key is built from the signer string, and bech32 also
+	// decodes an all-uppercase spelling of the same address. Use the canonical
+	// spelling, the one BeginBlock stores, so a validator cannot attest a
+	// second time under the other spelling and be counted twice.
+	signer, err := canonicalSigner(msg.Signer)
+	if err != nil {
 		return errorsmod.Wrapf(types.ErrNotValidator, "%s is not an active bonded validator", msg.Signer)
 	}
 
+	// Verify signer is an active bonded validator
+	if !k.isActiveBondedValidator(ctx, signer) {
+		return errorsmod.Wrapf(types.ErrNotValidator, "%s is not an active bonded validator", signer)
+	}
+
 	// Check for duplicate attestation
-	if k.HasAttestation(ctx, msg.Digest, msg.Signer) {
-		return errorsmod.Wrapf(types.ErrAlreadyAttested, "validator %s already attested to digest %s", msg.Signer, msg.Digest)
+	if k.HasAttestation(ctx, msg.Digest, signer) {
+		return errorsmod.Wrapf(types.ErrAlreadyAttested, "validator %s already attested to digest %s", signer, msg.Digest)
 	}
 
 	// Store the attestation
 	att := types.Attestation{
-		ValidatorAddr: msg.Signer,
+		ValidatorAddr: signer,
 		Digest:        msg.Digest,
 		Signature:     msg.Signature,
 		Height:        uint64(ctx.BlockHeight()), //nolint:gosec // G115
@@ -52,6 +61,16 @@ func (k Keeper) SubmitAttestation(ctx sdk.Context, msg *types.MsgAttestStateDige
 	k.IncrementAttestationCount(ctx, msg.Digest)
 
 	return nil
+}
+
+// canonicalSigner returns the canonical (lowercase) bech32 spelling of an
+// account address.
+func canonicalSigner(signer string) (string, error) {
+	addr, err := sdk.AccAddressFromBech32(signer)
+	if err != nil {
+		return "", err
+	}
+	return addr.String(), nil
 }
 
 // isActiveBondedValidator checks if the given account address corresponds to
@@ -144,11 +163,21 @@ func (k Keeper) IsDigestFinalized(ctx sdk.Context, digest string) bool {
 	// Signed path: sum the voting power of attestations carrying a real signature
 	// (the vote-extension signers). "auto:consensus" telemetry entries store zero
 	// VotingPower and never satisfy this branch. Strict > 2/3 of bonded power.
+	//
+	// An entry is only rewritten when its validator signs again, so a validator
+	// that was jailed or unbonded leaves its last entry and power behind for as
+	// long as the digest stays. The total below is the power bonded now, so
+	// only count what each signer still has bonded now.
 	var signedPower uint64
+	hasSigned := false
 	for _, att := range k.GetAttestations(ctx, digest) {
-		signedPower += att.VotingPower
+		if att.VotingPower == 0 {
+			continue
+		}
+		hasSigned = true
+		signedPower += k.bondedPowerOf(ctx, att)
 	}
-	if signedPower > 0 {
+	if hasSigned {
 		if config.Threshold > 0 {
 			return signedPower >= config.Threshold
 		}
@@ -164,6 +193,32 @@ func (k Keeper) IsDigestFinalized(ctx sdk.Context, digest string) bool {
 	}
 	bondedCount := k.countBondedValidators(ctx)
 	return bondedCount > 0 && count*3 > bondedCount*2
+}
+
+// bondedPowerOf returns the voting power a signed attestation counts for
+// now: nothing if its validator is no longer bonded, and no more than the
+// validator's current power.
+func (k Keeper) bondedPowerOf(ctx sdk.Context, att types.Attestation) uint64 {
+	valcons := att.ValidatorConsAddr
+	if valcons == "" {
+		valcons = att.ValidatorAddr
+	}
+	consAddr, err := sdk.ConsAddressFromBech32(valcons)
+	if err != nil {
+		return 0
+	}
+	validator, err := k.stakingKeeper.GetValidatorByConsAddr(ctx, consAddr)
+	if err != nil || validator.GetStatus() != stakingtypes.Bonded {
+		return 0
+	}
+	power := validator.GetConsensusPower(sdk.DefaultPowerReduction)
+	if power <= 0 {
+		return 0
+	}
+	if uint64(power) < att.VotingPower {
+		return uint64(power)
+	}
+	return att.VotingPower
 }
 
 // RecordSignedAttestation persists a verified signed attestation for a digest,

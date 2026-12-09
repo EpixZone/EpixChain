@@ -407,10 +407,16 @@ func (k Keeper) AttestStateDigest(goCtx context.Context, msg *types.MsgAttestSta
 	count := k.GetAttestationCount(ctx, msg.Digest)
 	finalized := k.IsDigestFinalized(ctx, msg.Digest)
 
+	// The attestation is stored under the canonical spelling of the signer.
+	validator := msg.Signer
+	if signer, err := canonicalSigner(msg.Signer); err == nil {
+		validator = signer
+	}
+
 	ctx.EventManager().EmitEvents(sdk.Events{
 		sdk.NewEvent(
 			"xid_attestation_submitted",
-			sdk.NewAttribute("validator", msg.Signer),
+			sdk.NewAttribute("validator", validator),
 			sdk.NewAttribute("digest", msg.Digest),
 			sdk.NewAttribute("count", fmt.Sprintf("%d", count)),
 			sdk.NewAttribute("finalized", fmt.Sprintf("%t", finalized)),
