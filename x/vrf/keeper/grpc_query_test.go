@@ -76,3 +76,28 @@ func (s *KeeperTestSuite) TestGRPCParams_Default() {
 	s.Require().Equal(types.DefaultParams().Enabled, resp.Params.Enabled)
 	s.Require().Equal(types.DefaultParams().LookbackBlocks, resp.Params.LookbackBlocks)
 }
+
+func (s *KeeperTestSuite) TestGRPCLatestBeacon_Disabled() {
+	s.keeper.SetBeacon(s.ctx, makeBeacon(30))
+	s.keeper.SetLatestHeight(s.ctx, 30)
+	s.Require().NoError(s.keeper.SetParams(s.ctx, types.Params{Enabled: false, LookbackBlocks: 256}))
+
+	// The stored beacon is stale while the beacon is off, so the query fails.
+	_, err := s.keeper.LatestBeacon(s.ctx, &types.QueryLatestBeaconRequest{})
+	s.Require().Error(err)
+	st, ok := status.FromError(err)
+	s.Require().True(ok)
+	s.Require().Equal(codes.FailedPrecondition, st.Code())
+	s.Require().Contains(st.Message(), types.ErrBeaconDisabled.Error())
+
+	// A stored height can still be read.
+	resp, err := s.keeper.GetBeacon(s.ctx, &types.QueryGetBeaconRequest{Height: 30})
+	s.Require().NoError(err)
+	s.Require().Equal(uint64(30), resp.Beacon.Height)
+
+	// Turned on again, the query answers.
+	s.Require().NoError(s.keeper.SetParams(s.ctx, types.DefaultParams()))
+	latest, err := s.keeper.LatestBeacon(s.ctx, &types.QueryLatestBeaconRequest{})
+	s.Require().NoError(err)
+	s.Require().Equal(uint64(30), latest.Beacon.Height)
+}

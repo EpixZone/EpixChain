@@ -8,6 +8,9 @@ import (
 
 	"github.com/ethereum/go-ethereum/accounts/abi"
 
+	vrftypes "github.com/cosmos/evm/x/vrf/types"
+
+	storetypes "github.com/cosmos/cosmos-sdk/store/v2/types"
 	sdk "github.com/cosmos/cosmos-sdk/types"
 )
 
@@ -48,11 +51,23 @@ func (p Precompile) GetBeacon(
 
 // LatestBeacon handles the latestBeacon() view function.
 // Returns the beacon as bytes32 and the block height.
+//
+// It fails with ErrBeaconDisabled while governance has the beacon turned off.
+// In that state no new beacon is written, so the stored latest beacon gets
+// older every block and must not be handed out as the current one. getBeacon
+// keeps answering for stored heights, so a caller that committed to a height
+// before the beacon was turned off can still settle.
 func (p Precompile) LatestBeacon(
 	ctx sdk.Context,
 	method *abi.Method,
 	args []interface{},
 ) ([]byte, error) {
+	// The params read runs outside the caller's gas meter, so the call costs
+	// the same gas as it did before this check existed.
+	if !p.vrfKeeper.GetParams(ctx.WithGasMeter(storetypes.NewInfiniteGasMeter())).Enabled {
+		return nil, vrftypes.ErrBeaconDisabled
+	}
+
 	beacon, found := p.vrfKeeper.GetLatestBeacon(ctx)
 	if !found {
 		return method.Outputs.Pack([32]byte{}, uint64(0))
