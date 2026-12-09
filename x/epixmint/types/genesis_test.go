@@ -76,3 +76,40 @@ func TestGenesisStateValidate(t *testing.T) {
 		})
 	}
 }
+
+func TestGenesisState_EmissionYearsElapsed(t *testing.T) {
+	testCases := []struct {
+		name     string
+		value    string
+		expSet   bool
+		expError bool
+	}{
+		{name: "empty means not set", value: "", expSet: false},
+		{name: "zero is a position", value: "0", expSet: true},
+		{name: "whole years", value: "2", expSet: true},
+		{name: "18 decimals", value: "2.000000190258751903", expSet: true},
+		{name: "negative", value: "-0.5", expError: true},
+		{name: "not a number", value: "two", expError: true},
+		{name: "more than 18 decimals", value: "1.0000000000000000001", expError: true},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			gs := types.DefaultGenesisState()
+			gs.EmissionYearsElapsed = tc.value
+
+			years, set, err := gs.GetEmissionPosition()
+			if tc.expError {
+				require.Error(t, err)
+				require.Error(t, gs.Validate())
+				return
+			}
+			require.NoError(t, err)
+			require.NoError(t, gs.Validate())
+			require.Equal(t, tc.expSet, set)
+			if set {
+				require.Equal(t, math.LegacyMustNewDecFromStr(tc.value), years)
+			}
+		})
+	}
+}

@@ -10,6 +10,30 @@ option go_package = "github.com/cosmos/evm/x/epixmint/types";
 message GenesisState {
   // params defines all the parameters of the module.
   Params params = 1 [(gogoproto.nullable) = false];
+
+  // emission_years_elapsed is the position on the emission schedule, in years,
+  // of the first block made from this genesis. An exported genesis carries it
+  // so that a chain started from the export goes on from the same point of the
+  // decay curve, whatever its initial height is. When empty, the position of a
+  // block is its height divided by the blocks per year.
+  string emission_years_elapsed = 2 [(cosmos_proto.scalar) = "cosmos.Dec"];
+}
+
+// EmissionAnchor ties a block height to a position on the emission schedule.
+// The position of a later block is years_elapsed plus the number of blocks
+// since height divided by the blocks per year. The module stores an anchor
+// when block_time_seconds changes and when a genesis sets
+// emission_years_elapsed, so neither moves the chain along the decay curve.
+message EmissionAnchor {
+  // height is the block height the anchor was taken at.
+  int64 height = 1;
+
+  // years_elapsed is the position on the emission schedule at height, in years.
+  string years_elapsed = 2 [
+    (cosmos_proto.scalar) = "cosmos.Dec",
+    (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec",
+    (gogoproto.nullable) = false
+  ];
 }
 
 // Params defines the parameters for the epixmint module.

@@ -39,7 +39,7 @@ func (k Keeper) MintCoins(ctx context.Context) error {
 	}
 
 	// Calculate tokens to mint this block using dynamic emission rate
-	tokensPerBlock := calculateCurrentEmissionRate(ctx, params)
+	tokensPerBlock := k.calculateCurrentEmissionRate(ctx, params)
 
 	// Ensure we don't exceed max supply
 	if currentSupply.Amount.Add(tokensPerBlock).GT(params.MaxSupply) {

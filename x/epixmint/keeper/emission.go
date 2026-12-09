@@ -23,20 +23,41 @@ func calculateBlocksPerYear(blockTimeSeconds uint64) uint64 {
 	return types.SecondsPerYear / blockTimeSeconds
 }
 
+// emissionYearsElapsed returns the position on the emission schedule, in
+// years, of the block at height: the years elapsed at the anchor plus the
+// blocks made since the anchor divided by the blocks per year.
+//
+// With the anchor every chain starts with (height 0, zero years) this is
+// height / blocksPerYear.
+func emissionYearsElapsed(anchor types.EmissionAnchor, blockTimeSeconds uint64, height int64) sdkmath.LegacyDec {
+	blocksPerYearDec := sdkmath.LegacyNewDec(int64(calculateBlocksPerYear(blockTimeSeconds))) //nolint:gosec // G115
+
+	// An anchor is never ahead of the chain. If a hand-edited genesis puts it
+	// there, hold the position at the anchor instead of going back in time.
+	blocksSinceAnchor := height - anchor.Height
+	if blocksSinceAnchor < 0 {
+		blocksSinceAnchor = 0
+	}
+
+	// Years since the anchor (can be fractional)
+	yearsSinceAnchor := sdkmath.LegacyNewDec(blocksSinceAnchor).Quo(blocksPerYearDec)
+
+	return anchor.YearsElapsed.Add(yearsSinceAnchor)
+}
+
 // calculateDecayFactorAndBlocksPerYear is a helper that computes the decay factor
 // and blocks per year from the current context and params.
 // This centralizes the common logic used by both emission rate functions.
-func calculateDecayFactorAndBlocksPerYear(ctx context.Context, params types.Params) (decayFactor sdkmath.LegacyDec, blocksPerYearDec sdkmath.LegacyDec) {
+func (k Keeper) calculateDecayFactorAndBlocksPerYear(ctx context.Context, params types.Params) (decayFactor sdkmath.LegacyDec, blocksPerYearDec sdkmath.LegacyDec) {
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
 	currentHeight := sdkCtx.BlockHeight()
 
 	// Calculate blocks per year based on configured block time
 	blocksPerYear := calculateBlocksPerYear(params.BlockTimeSeconds)
 	blocksPerYearDec = sdkmath.LegacyNewDec(int64(blocksPerYear)) //nolint:gosec // G115
-	currentHeightDec := sdkmath.LegacyNewDec(currentHeight)
 
 	// Calculate years elapsed (can be fractional)
-	yearsElapsed := currentHeightDec.Quo(blocksPerYearDec)
+	yearsElapsed := emissionYearsElapsed(k.emissionAnchor(ctx), params.BlockTimeSeconds, currentHeight)
 
 	// Calculate the annual retention rate: 1 - reduction_rate (e.g., 1 - 0.25 = 0.75)
 	annualRetentionRate := sdkmath.LegacyOneDec().Sub(params.AnnualReductionRate)
@@ -48,10 +69,10 @@ func calculateDecayFactorAndBlocksPerYear(ctx context.Context, params types.Para
 }
 
 // calculateCurrentEmissionRate calculates the current emission rate per block
-// using smooth exponential decay: rate = initial * (1 - reduction_rate)^(blocks_elapsed / blocks_per_year)
+// using smooth exponential decay: rate = initial * (1 - reduction_rate)^years_elapsed
 // Uses deterministic sdkmath.LegacyDec arithmetic to ensure consensus across all architectures.
-func calculateCurrentEmissionRate(ctx context.Context, params types.Params) sdkmath.Int {
-	decayFactor, blocksPerYearDec := calculateDecayFactorAndBlocksPerYear(ctx, params)
+func (k Keeper) calculateCurrentEmissionRate(ctx context.Context, params types.Params) sdkmath.Int {
+	decayFactor, blocksPerYearDec := k.calculateDecayFactorAndBlocksPerYear(ctx, params)
 
 	// Calculate current annual rate: initial * decayFactor
 	initialAmount := sdkmath.LegacyNewDecFromInt(params.InitialAnnualMintAmount)
@@ -66,8 +87,8 @@ func calculateCurrentEmissionRate(ctx context.Context, params types.Params) sdkm
 // calculateCurrentAnnualEmissionRate calculates the current annual emission rate.
 // This is useful for queries and display purposes.
 // Uses deterministic sdkmath.LegacyDec arithmetic to ensure consensus across all architectures.
-func calculateCurrentAnnualEmissionRate(ctx context.Context, params types.Params) sdkmath.Int {
-	decayFactor, _ := calculateDecayFactorAndBlocksPerYear(ctx, params)
+func (k Keeper) calculateCurrentAnnualEmissionRate(ctx context.Context, params types.Params) sdkmath.Int {
+	decayFactor, _ := k.calculateDecayFactorAndBlocksPerYear(ctx, params)
 
 	// Calculate current annual rate: initial * decayFactor
 	initialAmount := sdkmath.LegacyNewDecFromInt(params.InitialAnnualMintAmount)

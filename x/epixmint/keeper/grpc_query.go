@@ -40,7 +40,7 @@ func (k Keeper) Inflation(c context.Context, req *types.QueryInflationRequest) (
 		inflationRate = math.LegacyZeroDec()
 	} else {
 		// Get current annual emission rate using dynamic calculation
-		currentAnnualMintAmount := calculateCurrentAnnualEmissionRate(c, params)
+		currentAnnualMintAmount := k.calculateCurrentAnnualEmissionRate(c, params)
 		// Convert annual mint amount to LegacyDec for division
 		annualMintDec := math.LegacyNewDecFromInt(currentAnnualMintAmount)
 		currentSupplyDec := math.LegacyNewDecFromInt(currentSupply.Amount)
@@ -61,7 +61,7 @@ func (k Keeper) AnnualProvisions(c context.Context, req *types.QueryAnnualProvis
 	params := k.GetParams(c)
 
 	// Get current annual emission rate using dynamic calculation
-	currentAnnualProvisions := calculateCurrentAnnualEmissionRate(c, params)
+	currentAnnualProvisions := k.calculateCurrentAnnualEmissionRate(c, params)
 
 	return &types.QueryAnnualProvisionsResponse{
 		AnnualProvisions: currentAnnualProvisions,
