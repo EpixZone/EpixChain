@@ -267,3 +267,17 @@ func TestGovernanceGuideExamplesCarryEveryParam(t *testing.T) {
 	}
 	require.GreaterOrEqual(t, checked, 2, "expected the guide to hold at least two MsgUpdateParams examples")
 }
+
+// initial_annual_mint_amount with extra digits must not get into the store.
+func (s *KeeperTestSuite) TestUpdateParams_InitialAmountAboveMaxSupply() {
+	s.Require().NoError(s.keeper.SetParams(s.ctx, types.DefaultParams()))
+
+	params := types.DefaultParams()
+	params.InitialAnnualMintAmount = params.InitialAnnualMintAmount.MulRaw(1000)
+
+	_, err := s.keeper.UpdateParams(s.ctx, &types.MsgUpdateParams{Authority: s.keeper.GetAuthority(), Params: params})
+	s.Require().ErrorContains(err, "cannot exceed max supply")
+	s.Require().Equal(types.DefaultParams(), s.keeper.GetParams(s.ctx))
+
+	s.Require().ErrorContains(s.keeper.SetParams(s.ctx, params), "cannot exceed max supply")
+}

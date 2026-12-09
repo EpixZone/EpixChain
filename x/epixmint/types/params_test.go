@@ -155,6 +155,27 @@ func TestParamsValidate(t *testing.T) {
 			params:   withParams(func(p *types.Params) { p.MinValidatorSelfDelegation = math.NewInt(-1) }),
 			expError: true,
 		},
+		{
+			name: "initial annual mint amount above max supply",
+			params: withParams(func(p *types.Params) {
+				p.InitialAnnualMintAmount = p.MaxSupply.AddRaw(1)
+			}),
+			expError: true,
+		},
+		{
+			name: "initial annual mint amount with three extra zeros",
+			params: withParams(func(p *types.Params) {
+				p.InitialAnnualMintAmount = p.InitialAnnualMintAmount.MulRaw(1000)
+			}),
+			expError: true,
+		},
+		{
+			name: "initial annual mint amount equal to max supply",
+			params: withParams(func(p *types.Params) {
+				p.InitialAnnualMintAmount = p.MaxSupply
+			}),
+			expError: false,
+		},
 	}
 
 	for _, tc := range testCases {

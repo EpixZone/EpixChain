@@ -70,6 +70,15 @@ func (p Params) Validate() error {
 		return err
 	}
 
+	// The yearly emission can never be larger than the whole supply cap. This
+	// catches extra digits typed into initial_annual_mint_amount.
+	if p.InitialAnnualMintAmount.GT(p.MaxSupply) {
+		return fmt.Errorf(
+			"initial annual mint amount (%s) cannot exceed max supply (%s)",
+			p.InitialAnnualMintAmount, p.MaxSupply,
+		)
+	}
+
 	// Validate that distribution rates sum to exactly 1.0
 	totalRate := p.CommunityPoolRate.Add(p.StakingRewardsRate)
 	if !totalRate.Equal(math.LegacyOneDec()) {
