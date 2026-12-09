@@ -3,8 +3,10 @@ package common
 import (
 	"errors"
 	"math/big"
+	"strings"
 	"testing"
 
+	"github.com/ethereum/go-ethereum/accounts/abi"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core/vm"
 	"github.com/ethereum/go-ethereum/params"
@@ -93,4 +95,55 @@ func TestRunNativeAction(t *testing.T) {
 		require.ErrorIs(t, err, vm.ErrExecutionReverted)
 		require.Equal(t, expGasAfter, contract.Gas, "gas consumed by a failing action must be charged")
 	})
+}
+
+// A DELEGATECALL runs a precompile with a nil value. SetupABI must read that
+// as zero for every calldata length instead of dereferencing it.
+func TestSetupABINilValue(t *testing.T) {
+	plain, err := abi.JSON(strings.NewReader(
+		`[{"type":"function","name":"ping","inputs":[],"outputs":[],"stateMutability":"view"}]`,
+	))
+	require.NoError(t, err)
+	payable, err := abi.JSON(strings.NewReader(
+		`[{"type":"fallback","stateMutability":"payable"},{"type":"receive","stateMutability":"payable"}]`,
+	))
+	require.NoError(t, err)
+
+	caller := common.HexToAddress("0x1111111111111111111111111111111111111111")
+	addr := common.HexToAddress("0x0000000000000000000000000000000000000900")
+	isTx := func(*abi.Method) bool { return false }
+
+	setup := func(api abi.ABI, value *uint256.Int, input []byte) (method *abi.Method, err error) {
+		contract := vm.NewPrecompile(caller, addr, value, 100_000)
+		contract.Input = input
+		require.NotPanics(t, func() {
+			method, _, err = SetupABI(api, contract, true, isTx)
+		})
+		return method, err
+	}
+
+	// no receive and no fallback: empty calldata reverts, with or without a value
+	for _, input := range [][]byte{nil, {}} {
+		_, err = setup(plain, nil, input)
+		require.ErrorIs(t, err, vm.ErrExecutionReverted)
+		_, err = setup(plain, uint256.NewInt(0), input)
+		require.ErrorIs(t, err, vm.ErrExecutionReverted)
+	}
+	_, err = setup(plain, nil, []byte{0x00})
+	require.ErrorIs(t, err, vm.ErrExecutionReverted)
+	method, err := setup(plain, nil, plain.Methods["ping"].ID)
+	require.NoError(t, err)
+	require.Equal(t, "ping", method.Name)
+
+	// receive and fallback: a nil value transfers nothing, so it is the
+	// fallback that runs, as for a zero value
+	method, err = setup(payable, nil, nil)
+	require.NoError(t, err)
+	require.Equal(t, abi.Fallback, method.Type)
+	method, err = setup(payable, uint256.NewInt(0), nil)
+	require.NoError(t, err)
+	require.Equal(t, abi.Fallback, method.Type)
+	method, err = setup(payable, uint256.NewInt(1), nil)
+	require.NoError(t, err)
+	require.Equal(t, abi.Receive, method.Type)
 }

@@ -222,9 +222,12 @@ func (p *Precompile) SetAddress(addr common.Address) {
 
 // emptyCallData is a helper function that returns the method to be called when the calldata is empty.
 func emptyCallData(api abi.ABI, contract *vm.Contract) (method *abi.Method, err error) {
+	// A DELEGATECALL runs a precompile with a nil value (the frame transfers
+	// nothing), so a nil value counts as zero here.
+	value := contract.Value()
 	switch {
 	// Case 1.1: Send call or transfer tx - 'receive' is called if present and value is transferred
-	case contract.Value().Sign() > 0 && api.HasReceive():
+	case value != nil && value.Sign() > 0 && api.HasReceive():
 		return &api.Receive, nil
 	// Case 1.2: Either 'receive' is not present, or no value is transferred - call 'fallback' if present
 	case api.HasFallback():
