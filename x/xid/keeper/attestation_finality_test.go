@@ -190,3 +190,50 @@ func TestAttestStateDigest_StoresTheCanonicalSigner(t *testing.T) {
 	require.Equal(t, v.acc.String(), atts[0].ValidatorAddr)
 	require.True(t, k.HasAttestation(ctx, digest, v.acc.String()))
 }
+
+// The event of a stored attestation comes from SubmitAttestation itself, so
+// the precompile's attestStateDigest emits it like MsgAttestStateDigest.
+func TestSubmitAttestation_EmitsTheEvent(t *testing.T) {
+	staking := &fakeStaking{}
+	a := staking.add("A", 60)
+	staking.add("B", 40)
+
+	ctx, k := newStakingKeeper(t, staking)
+	digest := strings.Repeat("ab", 32)
+	k.SetStateDigest(ctx, types.StateDigest{Digest: digest, Height: 100})
+	k.SetAttestationConfig(ctx, types.AttestationConfig{Enabled: true})
+
+	submitted := func(events sdk.Events) []sdk.Event {
+		var out []sdk.Event
+		for _, ev := range events {
+			if ev.Type == "xid_attestation_submitted" {
+				out = append(out, ev)
+			}
+		}
+		return out
+	}
+
+	// The keeper function both entry points call.
+	ctx = ctx.WithEventManager(sdk.NewEventManager())
+	msg := &types.MsgAttestStateDigest{Signer: strings.ToUpper(a.acc.String()), Digest: digest, Signature: "aabb"}
+	require.NoError(t, k.SubmitAttestation(ctx, msg))
+	events := submitted(ctx.EventManager().Events())
+	require.Len(t, events, 1)
+	for key, want := range map[string]string{
+		"validator": a.acc.String(),
+		"digest":    digest,
+		"count":     "1",
+		"finalized": "false",
+	} {
+		attr, ok := events[0].GetAttribute(key)
+		require.True(t, ok, key)
+		require.Equal(t, want, attr.Value, key)
+	}
+
+	// A refused attestation emits nothing, and the Msg handler adds no
+	// second event.
+	ctx = ctx.WithEventManager(sdk.NewEventManager())
+	_, err := k.AttestStateDigest(ctx, msg)
+	require.ErrorIs(t, err, types.ErrAlreadyAttested)
+	require.Empty(t, submitted(ctx.EventManager().Events()))
+}

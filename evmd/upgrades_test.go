@@ -88,11 +88,13 @@ func TestUpgradeV076RebuildsXIDTree(t *testing.T) {
 	owner := sdk.AccAddress([]byte("owner_______________"))
 	require.NoError(t, evmtestutil.FundAccount(ctx, app.BankKeeper, owner, sdk.NewCoins(sdk.NewInt64Coin(testconstants.ExampleAttoDenom, 1000))))
 	for _, name := range []string{"aaa", "bbb"} {
-		require.NoError(t, app.XIDKeeper.RegisterNameRecord(ctx, owner, "epix", name))
+		_, err := app.XIDKeeper.RegisterNameRecord(ctx, owner, "epix", name)
+		require.NoError(t, err)
 	}
 	app.XIDKeeper.RecomputeAndStoreStateDigest(ctx)
 	// What v0.7.5 MsgRegisterName{Name: "Alice", Tld: "EPIX"} did.
-	require.NoError(t, app.XIDKeeper.RegisterNameRecord(ctx, owner, "EPIX", "Alice"))
+	_, err := app.XIDKeeper.RegisterNameRecord(ctx, owner, "EPIX", "Alice")
+	require.NoError(t, err)
 	app.XIDKeeper.UpdateDomainInTree(ctx, "EPIX", "Alice")
 	_, found := app.XIDKeeper.GetLeafIndex(ctx, "epix", "alice")
 	require.False(t, found)
@@ -133,7 +135,8 @@ func TestUpgradeV076PrunesOldXIDAttestations(t *testing.T) {
 	owner := sdk.AccAddress([]byte("owner_______________"))
 	require.NoError(t, evmtestutil.FundAccount(ctx, app.BankKeeper, owner, sdk.NewCoins(sdk.NewInt64Coin(testconstants.ExampleAttoDenom, 1000))))
 	for _, name := range []string{"aaa", "bbb"} {
-		require.NoError(t, app.XIDKeeper.RegisterNameRecord(ctx, owner, "epix", name))
+		_, err := app.XIDKeeper.RegisterNameRecord(ctx, owner, "epix", name)
+		require.NoError(t, err)
 	}
 
 	attest := func(digest string) {

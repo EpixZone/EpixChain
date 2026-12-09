@@ -29,7 +29,8 @@ func newTreeResetKeeper(t *testing.T, names ...string) (sdk.Context, keeper.Keep
 	k.SetTLDConfig(tc.Ctx, types.TLDConfig{Tld: "epix", Enabled: true, PriceTiers: []types.PriceTier{{MaxLength: 64, Price: math.NewInt(1)}}})
 	owner := sdk.AccAddress([]byte("owner_______________"))
 	for _, n := range names {
-		require.NoError(t, k.RegisterNameRecord(tc.Ctx, owner, "epix", n))
+		_, err := k.RegisterNameRecord(tc.Ctx, owner, "epix", n)
+		require.NoError(t, err)
 	}
 	k.RecomputeAndStoreStateDigest(tc.Ctx)
 	return tc.Ctx, k, owner
@@ -85,7 +86,8 @@ func TestResetAndRebuildTreeRepairsMixedCaseLeaves(t *testing.T) {
 	ctx, k, owner := newTreeResetKeeper(t, "aaa", "bbb", "ccc")
 
 	// What v0.7.5 MsgRegisterName{Name: "Alice", Tld: "EPIX"} did.
-	require.NoError(t, k.RegisterNameRecord(ctx, owner, "EPIX", "Alice"))
+	_, err := k.RegisterNameRecord(ctx, owner, "EPIX", "Alice")
+	require.NoError(t, err)
 	k.UpdateDomainInTree(ctx, "EPIX", "Alice")
 	// A later normalized write on the same name adds a second leaf.
 	k.SetProfileRecord(ctx, "epix", "alice", types.Profile{Bio: "hi"})
@@ -120,7 +122,8 @@ func TestResetAndRebuildTreeRepairsMixedCaseLeaves(t *testing.T) {
 	require.Equal(t, "hi", profile.Bio)
 
 	// Incremental writes keep working on the rebuilt tree.
-	require.NoError(t, k.RegisterNameRecord(ctx, owner, "epix", "zed"))
+	_, err = k.RegisterNameRecord(ctx, owner, "epix", "zed")
+	require.NoError(t, err)
 	k.UpdateDomainInTree(ctx, "epix", "zed")
 	for _, n := range []string{"aaa", "alice", "bbb", "ccc", "zed"} {
 		requireProvable(t, ctx, k, n)

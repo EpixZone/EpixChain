@@ -670,7 +670,8 @@ func (k Keeper) revokeActiveLinkedIdentities(ctx sdk.Context, tld, name string) 
 //
 // The reverse index entry is kept, so the address can never be linked to a
 // different name. The same name may link it again later as a new identity.
-// The name's leaf is updated, so proofs no longer contain the record.
+// The name's leaf is updated, so proofs no longer contain the record, and
+// xid_identity_removed is emitted.
 func (k Keeper) RemoveLinkedIdentityEntry(ctx sdk.Context, tld, name, address string) error {
 	identity, found := k.GetLinkedIdentityEntry(ctx, tld, name, address)
 	if !found {
@@ -711,6 +712,12 @@ func (k Keeper) RemoveLinkedIdentityEntry(ctx sdk.Context, tld, name, address st
 	}
 
 	k.UpdateDomainInTree(ctx, tld, name)
+
+	ctx.EventManager().EmitEvent(sdk.NewEvent(
+		"xid_identity_removed",
+		sdk.NewAttribute("name", name+"."+tld),
+		sdk.NewAttribute("address", address),
+	))
 	return nil
 }
 

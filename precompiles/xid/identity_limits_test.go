@@ -216,7 +216,8 @@ func (s *TxTestSuite) TestLinkIdentity_GasAtTheCap() {
 }
 
 // transferName revokes the name's active identities and logs each one as
-// unlinkIdentity would, followed by the new (empty) content root. The cap of
+// unlinkIdentity would, followed by the new (empty) content root and the
+// primary name the caller lost. The cap of
 // 32 records bounds the work: this measures the KV gas of the largest case,
 // every record active, with an address and a label of the maximum length and
 // an RLN commitment.
@@ -248,9 +249,19 @@ func (s *TxTestSuite) TestTransferName_RevokesIdentitiesAndGasAtTheCap() {
 		plain, full, types.MaxLinkedIdentitiesPerName)
 	s.Require().Less(full, uint64(2_000_000), "a transfer at the identity cap should stay far below the per-tx gas cap")
 
-	// NameTransferred, one IdentityUnlinked per identity, ContentRootUpdated.
+	// NameTransferred, one IdentityUnlinked per identity, ContentRootUpdated,
+	// and PrimaryNameSet with an empty name for the caller, whose primary
+	// name this was. The new owner already has one ("plain").
 	newLogs := s.stateDB.logs[logs:]
-	s.Require().Len(newLogs, 1+types.MaxLinkedIdentitiesPerName+1)
+	s.Require().Len(newLogs, 1+types.MaxLinkedIdentitiesPerName+2)
+	primarySet := s.p.Events[xid.EventPrimaryNameSet]
+	cleared := newLogs[len(newLogs)-1]
+	s.Require().Equal(primarySet.ID, cleared.Topics[0])
+	s.Require().Equal(common.BytesToHash(s.caller.Bytes()), cleared.Topics[1])
+	clearedVals, err := primarySet.Inputs.NonIndexed().Unpack(cleared.Data)
+	s.Require().NoError(err)
+	s.Require().Equal([]interface{}{"", ""}, clearedVals)
+	newLogs = newLogs[:len(newLogs)-1]
 	s.Require().Equal(s.p.Events[xid.EventNameTransferred].ID, newLogs[0].Topics[0])
 	unlinked := s.p.Events[xid.EventIdentityUnlinked]
 	var logged []string

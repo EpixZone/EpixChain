@@ -183,9 +183,10 @@ func (s *TxTestSuite) TestSetDNSRecord_RejectsInvalidRecords() {
 }
 
 func (s *TxTestSuite) TestDeleteDNSRecord_RequiresExistingRecord() {
+	setupLogs := len(s.stateDB.logs)
 	err := s.call(xid.DeleteDNSRecordMethod, "alice", "epix", uint16(types.DNSRecordTypeA))
 	s.Require().ErrorContains(err, "not found")
-	s.Require().Empty(s.stateDB.logs[1:], "no DNSRecordDeleted log for a missing record")
+	s.Require().Len(s.stateDB.logs, setupLogs, "no DNSRecordDeleted log for a missing record")
 
 	err = s.call(xid.DeleteDNSRecordMethod, "alice", "epix", uint16(0))
 	s.Require().ErrorIs(err, types.ErrInvalidDNSRecord)
@@ -212,6 +213,7 @@ func (s *TxTestSuite) TestLinkIdentity_RejectsEmptyAddress() {
 // valid UTF-8 would be rewritten when the record is stored as JSON, so the
 // write methods refuse it, as the Cosmos messages do.
 func (s *TxTestSuite) TestWriteMethods_RejectInvalidUTF8() {
+	setupLogs := len(s.stateDB.logs)
 	err := s.call(xid.LinkIdentityMethod, "alice", "epix", "epix1x\xff", "label", "")
 	s.Require().ErrorIs(err, types.ErrInvalidIdentity)
 	err = s.call(xid.LinkIdentityMethod, "alice", "epix", "epix1x", "l\xffabel", "")
@@ -229,7 +231,7 @@ func (s *TxTestSuite) TestWriteMethods_RejectInvalidUTF8() {
 	s.Require().ErrorIs(err, types.ErrInvalidDNSRecord)
 	s.Require().Empty(s.keeper.GetAllDNSRecords(s.ctx, "epix", "alice"))
 
-	s.Require().Len(s.stateDB.logs, 1, "only the NameRegistered log from the setup")
+	s.Require().Len(s.stateDB.logs, setupLogs, "only the logs from the setup")
 }
 
 func (s *TxTestSuite) TestLinkIdentity_SetsTheRlnCommitment() {

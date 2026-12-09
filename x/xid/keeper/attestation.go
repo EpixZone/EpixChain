@@ -15,7 +15,8 @@ import (
 	stakingtypes "github.com/cosmos/cosmos-sdk/x/staking/types"
 )
 
-// SubmitAttestation validates and stores an attestation from a validator.
+// SubmitAttestation validates and stores an attestation from a validator,
+// and emits xid_attestation_submitted for it.
 func (k Keeper) SubmitAttestation(ctx sdk.Context, msg *types.MsgAttestStateDigest) error {
 	// Check attestation is enabled
 	config := k.GetAttestationConfig(ctx)
@@ -60,6 +61,9 @@ func (k Keeper) SubmitAttestation(ctx sdk.Context, msg *types.MsgAttestStateDige
 	}
 	k.SetAttestation(ctx, att)
 	k.IncrementAttestationCount(ctx, msg.Digest)
+
+	// The event names the validator as stored: the canonical spelling.
+	k.emitAttestationSubmitted(ctx, signer, msg.Digest)
 
 	return nil
 }

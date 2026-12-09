@@ -34,61 +34,65 @@ func (k Keeper) CalculateRegistrationFee(ctx sdk.Context, tld, name string) (sdk
 	return sdk.Coin{}, errorsmod.Wrapf(types.ErrInvalidPriceTier, "no price tiers configured for TLD %q", tld)
 }
 
-// RegisterNameRecord registers a new name under a TLD, charges the fee, and burns it
-func (k Keeper) RegisterNameRecord(ctx sdk.Context, ownerAddr sdk.AccAddress, tld, name string) error {
+// RegisterNameRecord registers a new name under a TLD, charges the fee, and burns it.
+//
+// The name becomes the owner's primary name when they have none. primarySet
+// reports that, so the caller can tell its clients; xid_primary_name_set is
+// emitted here.
+func (k Keeper) RegisterNameRecord(ctx sdk.Context, ownerAddr sdk.AccAddress, tld, name string) (primarySet bool, err error) {
 	// Normalize
 	name = types.NormalizeName(name)
 	tld = types.NormalizeTLD(tld)
 
 	// The owner keys hold 20 address bytes, so only a 20-byte address can own a name.
 	if err := types.ValidateOwnerAddress(ownerAddr); err != nil {
-		return err
+		return false, err
 	}
 
 	// Validate name
 	if err := types.ValidateName(name); err != nil {
-		return err
+		return false, err
 	}
 
 	// Validate name length against params
 	params := k.GetParams(ctx)
 	if uint32(len(name)) < params.MinNameLength { //nolint:gosec // G115
-		return errorsmod.Wrapf(types.ErrInvalidName, "name must be at least %d characters", params.MinNameLength)
+		return false, errorsmod.Wrapf(types.ErrInvalidName, "name must be at least %d characters", params.MinNameLength)
 	}
 	if uint32(len(name)) > params.MaxNameLength { //nolint:gosec // G115
-		return errorsmod.Wrapf(types.ErrInvalidName, "name must be at most %d characters", params.MaxNameLength)
+		return false, errorsmod.Wrapf(types.ErrInvalidName, "name must be at most %d characters", params.MaxNameLength)
 	}
 
 	// Check TLD exists and is enabled
 	tldConfig, found := k.GetTLDConfig(ctx, tld)
 	if !found {
-		return errorsmod.Wrapf(types.ErrTLDNotFound, "TLD %q not found", tld)
+		return false, errorsmod.Wrapf(types.ErrTLDNotFound, "TLD %q not found", tld)
 	}
 	if !tldConfig.Enabled {
-		return errorsmod.Wrapf(types.ErrTLDDisabled, "TLD %q is disabled", tld)
+		return false, errorsmod.Wrapf(types.ErrTLDDisabled, "TLD %q is disabled", tld)
 	}
 
 	// Check name is not already taken
 	if k.HasNameRecord(ctx, tld, name) {
-		return errorsmod.Wrapf(types.ErrNameTaken, "%s.%s is already registered", name, tld)
+		return false, errorsmod.Wrapf(types.ErrNameTaken, "%s.%s is already registered", name, tld)
 	}
 
 	// Calculate and charge the registration fee
 	fee, err := k.CalculateRegistrationFee(ctx, tld, name)
 	if err != nil {
-		return err
+		return false, err
 	}
 
 	feeCoins := sdk.NewCoins(fee)
 
 	// Send fee from user to module account
 	if err := k.bankKeeper.SendCoinsFromAccountToModule(ctx, ownerAddr, types.ModuleName, feeCoins); err != nil {
-		return errorsmod.Wrapf(types.ErrInsufficientFee, "failed to charge registration fee: %s", err)
+		return false, errorsmod.Wrapf(types.ErrInsufficientFee, "failed to charge registration fee: %s", err)
 	}
 
 	// Burn the fee
 	if err := k.bankKeeper.BurnCoins(ctx, types.ModuleName, feeCoins); err != nil {
-		return errorsmod.Wrap(err, "failed to burn registration fee")
+		return false, errorsmod.Wrap(err, "failed to burn registration fee")
 	}
 
 	// Store the name record
@@ -106,6 +110,7 @@ func (k Keeper) RegisterNameRecord(ctx sdk.Context, ownerAddr sdk.AccAddress, tl
 	// Auto-set as primary name if the owner doesn't have one yet
 	if _, _, hasPrimary := k.GetPrimaryNameEntry(ctx, ownerAddr); !hasPrimary {
 		k.SetPrimaryNameEntry(ctx, ownerAddr, tld, name)
+		primarySet = true
 	}
 
 	// Increment counters
@@ -125,6 +130,9 @@ func (k Keeper) RegisterNameRecord(ctx sdk.Context, ownerAddr sdk.AccAddress, tl
 			sdk.NewAttribute("fee", fee.String()),
 		),
 	})
+	if primarySet {
+		k.EmitPrimaryNameSetEvent(ctx, ownerAddr, tld, name)
+	}
 
 	k.Logger(ctx).Info("name registered",
 		"name", name+"."+tld,
@@ -132,7 +140,22 @@ func (k Keeper) RegisterNameRecord(ctx sdk.Context, ownerAddr sdk.AccAddress, tl
 		"fee", fee.String(),
 	)
 
-	return nil
+	return primarySet, nil
+}
+
+// NameTransfer reports what a transfer changed besides the owner.
+type NameTransfer struct {
+	// RevokedIdentities holds the addresses of the identities it revoked.
+	RevokedIdentities []string
+	// ContentRoot is the content root stored after revoking them. It is only
+	// set when an identity was revoked.
+	ContentRoot string
+	// PrimaryCleared is set when the name was the previous owner's primary
+	// name. That account has no primary name entry afterwards.
+	PrimaryCleared bool
+	// PrimarySet is set when the name became the new owner's primary name,
+	// because they had none.
+	PrimarySet bool
 }
 
 // TransferNameRecord transfers ownership of a name to a new address.
@@ -146,9 +169,14 @@ func (k Keeper) RegisterNameRecord(ctx sdk.Context, ownerAddr sdk.AccAddress, tl
 // content root is stored again. The addresses stay bound to the name. The
 // profile and DNS records are not touched: they travel with the name.
 //
-// It returns the addresses of the identities it revoked. The caller updates
-// the name's leaf afterwards, as for every other write.
-func (k Keeper) TransferNameRecord(ctx sdk.Context, currentOwner, newOwner sdk.AccAddress, tld, name string) ([]string, error) {
+// A primary name follows the ownership: the name stops being the previous
+// owner's primary name, and becomes the new owner's when they have none.
+// xid_primary_name_set is emitted for each of the two changes, with an empty
+// name and TLD for the previous owner.
+//
+// It returns what it changed, so the caller can tell its clients. The caller
+// updates the name's leaf afterwards, as for every other write.
+func (k Keeper) TransferNameRecord(ctx sdk.Context, currentOwner, newOwner sdk.AccAddress, tld, name string) (NameTransfer, error) {
 	// Normalize
 	name = types.NormalizeName(name)
 	tld = types.NormalizeTLD(tld)
@@ -158,25 +186,25 @@ func (k Keeper) TransferNameRecord(ctx sdk.Context, currentOwner, newOwner sdk.A
 	// bytes spell, an account that never agreed to hold the name. The sender
 	// is not checked, so a name already held by a longer address can leave it.
 	if err := types.ValidateOwnerAddress(newOwner); err != nil {
-		return nil, err
+		return NameTransfer{}, err
 	}
 
 	// Get the name record
 	record, found := k.GetNameRecord(ctx, tld, name)
 	if !found {
-		return nil, errorsmod.Wrapf(types.ErrNameNotFound, "%s.%s not found", name, tld)
+		return NameTransfer{}, errorsmod.Wrapf(types.ErrNameNotFound, "%s.%s not found", name, tld)
 	}
 
 	// Verify ownership
 	if record.Owner != currentOwner.String() {
-		return nil, errorsmod.Wrapf(types.ErrNotOwner, "sender %s is not the owner of %s.%s", currentOwner, name, tld)
+		return NameTransfer{}, errorsmod.Wrapf(types.ErrNotOwner, "sender %s is not the owner of %s.%s", currentOwner, name, tld)
 	}
 
 	// Revoke the previous owner's active identities
-	revoked := k.revokeActiveLinkedIdentities(ctx, tld, name)
-	var newContentRoot string
-	if len(revoked) > 0 {
-		newContentRoot = k.RecomputeAndStoreContentRoot(ctx, tld, name)
+	var transfer NameTransfer
+	transfer.RevokedIdentities = k.revokeActiveLinkedIdentities(ctx, tld, name)
+	if len(transfer.RevokedIdentities) > 0 {
+		transfer.ContentRoot = k.RecomputeAndStoreContentRoot(ctx, tld, name)
 	}
 
 	// Update owner index
@@ -192,11 +220,13 @@ func (k Keeper) TransferNameRecord(ctx sdk.Context, currentOwner, newOwner sdk.A
 	// If this was the old owner's primary name, clear it
 	if pTld, pName, hasPrimary := k.GetPrimaryNameEntry(ctx, currentOwner); hasPrimary && pTld == tld && pName == name {
 		k.DeletePrimaryNameEntry(ctx, currentOwner)
+		transfer.PrimaryCleared = true
 	}
 
 	// Auto-set as primary for the new owner if they don't have one
 	if _, _, hasPrimary := k.GetPrimaryNameEntry(ctx, newOwner); !hasPrimary {
 		k.SetPrimaryNameEntry(ctx, newOwner, tld, name)
+		transfer.PrimarySet = true
 	}
 
 	// Update the name record
@@ -215,29 +245,24 @@ func (k Keeper) TransferNameRecord(ctx sdk.Context, currentOwner, newOwner sdk.A
 	})
 
 	// The same events an unlink of each identity emits
-	if len(revoked) > 0 {
-		events := make(sdk.Events, 0, len(revoked)+1)
-		for _, address := range revoked {
-			events = append(events, sdk.NewEvent(
-				"xid_identity_unlinked",
-				sdk.NewAttribute("name", name+"."+tld),
-				sdk.NewAttribute("address", address),
-			))
-		}
-		events = append(events, sdk.NewEvent(
-			"xid_content_root_updated",
-			sdk.NewAttribute("name", name+"."+tld),
-			sdk.NewAttribute("root", newContentRoot),
-		))
-		ctx.EventManager().EmitEvents(events)
+	if len(transfer.RevokedIdentities) > 0 {
+		k.EmitIdentitiesUnlinkedEvents(ctx, tld, name, transfer.RevokedIdentities, transfer.ContentRoot)
+	}
+
+	// The primary name changes, in the order they were made
+	if transfer.PrimaryCleared {
+		k.EmitPrimaryNameSetEvent(ctx, currentOwner, "", "")
+	}
+	if transfer.PrimarySet {
+		k.EmitPrimaryNameSetEvent(ctx, newOwner, tld, name)
 	}
 
 	k.Logger(ctx).Info("name transferred",
 		"name", name+"."+tld,
 		"from", currentOwner.String(),
 		"to", newOwner.String(),
-		"revoked_identities", len(revoked),
+		"revoked_identities", len(transfer.RevokedIdentities),
 	)
 
-	return revoked, nil
+	return transfer, nil
 }

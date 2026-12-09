@@ -2,7 +2,6 @@ package keeper
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/cosmos/evm/x/xid/types"
 
@@ -24,7 +23,7 @@ func (k Keeper) RegisterName(goCtx context.Context, msg *types.MsgRegisterName) 
 		return nil, err
 	}
 
-	if err := k.RegisterNameRecord(ctx, ownerAddr, tld, name); err != nil {
+	if _, err := k.RegisterNameRecord(ctx, ownerAddr, tld, name); err != nil {
 		return nil, err
 	}
 
@@ -73,15 +72,7 @@ func (k Keeper) UpdateProfile(goCtx context.Context, msg *types.MsgUpdateProfile
 
 	k.SetProfileRecord(ctx, tld, name, msg.Profile)
 	k.UpdateDomainInTree(ctx, tld, name)
-
-	ctx.EventManager().EmitEvents(sdk.Events{
-		sdk.NewEvent(
-			"xid_profile_updated",
-			sdk.NewAttribute("name", name),
-			sdk.NewAttribute("tld", tld),
-			sdk.NewAttribute("owner", msg.Owner),
-		),
-	})
+	k.EmitProfileUpdatedEvent(ctx, tld, name, msg.Owner)
 
 	return &types.MsgUpdateProfileResponse{}, nil
 }
@@ -102,14 +93,7 @@ func (k Keeper) SetDNSRecord(goCtx context.Context, msg *types.MsgSetDNSRecord) 
 
 	k.SetDNSRecordEntry(ctx, tld, name, msg.Record)
 	k.UpdateDomainInTree(ctx, tld, name)
-
-	ctx.EventManager().EmitEvents(sdk.Events{
-		sdk.NewEvent(
-			"xid_dns_record_set",
-			sdk.NewAttribute("name", name+"."+tld),
-			sdk.NewAttribute("value", msg.Record.Value),
-		),
-	})
+	k.EmitDNSRecordSetEvent(ctx, tld, name, msg.Record.Value)
 
 	return &types.MsgSetDNSRecordResponse{}, nil
 }
@@ -141,13 +125,7 @@ func (k Keeper) DeleteDNSRecord(goCtx context.Context, msg *types.MsgDeleteDNSRe
 
 	k.DeleteDNSRecordEntry(ctx, tld, name, msg.RecordType)
 	k.UpdateDomainInTree(ctx, tld, name)
-
-	ctx.EventManager().EmitEvents(sdk.Events{
-		sdk.NewEvent(
-			"xid_dns_record_deleted",
-			sdk.NewAttribute("name", name+"."+tld),
-		),
-	})
+	k.EmitDNSRecordDeletedEvent(ctx, tld, name)
 
 	return &types.MsgDeleteDNSRecordResponse{}, nil
 }
@@ -241,21 +219,7 @@ func (k Keeper) LinkIdentity(goCtx context.Context, msg *types.MsgLinkIdentity) 
 
 	newRoot := k.RecomputeAndStoreContentRoot(ctx, tld, name)
 	k.UpdateDomainInTree(ctx, tld, name)
-
-	events := sdk.Events{
-		sdk.NewEvent(
-			"xid_identity_linked",
-			sdk.NewAttribute("name", name+"."+tld),
-			sdk.NewAttribute("address", msg.Identity.Address),
-			sdk.NewAttribute("label", msg.Identity.Label),
-		),
-		sdk.NewEvent(
-			"xid_content_root_updated",
-			sdk.NewAttribute("name", name+"."+tld),
-			sdk.NewAttribute("root", newRoot),
-		),
-	}
-	ctx.EventManager().EmitEvents(events)
+	k.EmitIdentityLinkedEvents(ctx, tld, name, msg.Identity.Address, msg.Identity.Label, newRoot)
 
 	return &types.MsgLinkIdentityResponse{}, nil
 }
@@ -294,20 +258,7 @@ func (k Keeper) UnlinkIdentity(goCtx context.Context, msg *types.MsgUnlinkIdenti
 
 	newRoot := k.RecomputeAndStoreContentRoot(ctx, tld, name)
 	k.UpdateDomainInTree(ctx, tld, name)
-
-	events := sdk.Events{
-		sdk.NewEvent(
-			"xid_identity_unlinked",
-			sdk.NewAttribute("name", name+"."+tld),
-			sdk.NewAttribute("address", msg.Address),
-		),
-		sdk.NewEvent(
-			"xid_content_root_updated",
-			sdk.NewAttribute("name", name+"."+tld),
-			sdk.NewAttribute("root", newRoot),
-		),
-	}
-	ctx.EventManager().EmitEvents(events)
+	k.EmitIdentitiesUnlinkedEvents(ctx, tld, name, []string{msg.Address}, newRoot)
 
 	return &types.MsgUnlinkIdentityResponse{}, nil
 }
@@ -329,15 +280,10 @@ func (k Keeper) RemoveIdentity(goCtx context.Context, msg *types.MsgRemoveIdenti
 		return nil, errorsmod.Wrapf(types.ErrNotOwner, "sender %s is not the owner", msg.Owner)
 	}
 
+	// Emits xid_identity_removed
 	if err := k.RemoveLinkedIdentityEntry(ctx, tld, name, msg.Address); err != nil {
 		return nil, err
 	}
-
-	ctx.EventManager().EmitEvent(sdk.NewEvent(
-		"xid_identity_removed",
-		sdk.NewAttribute("name", name+"."+tld),
-		sdk.NewAttribute("address", msg.Address),
-	))
 
 	return &types.MsgRemoveIdentityResponse{}, nil
 }
@@ -390,15 +336,7 @@ func (k Keeper) SetPrimaryName(goCtx context.Context, msg *types.MsgSetPrimaryNa
 	}
 
 	k.SetPrimaryNameEntry(ctx, ownerAddr, tld, name)
-
-	ctx.EventManager().EmitEvents(sdk.Events{
-		sdk.NewEvent(
-			"xid_primary_name_set",
-			sdk.NewAttribute("name", name),
-			sdk.NewAttribute("tld", tld),
-			sdk.NewAttribute("owner", msg.Owner),
-		),
-	})
+	k.EmitPrimaryNameSetEvent(ctx, ownerAddr, tld, name)
 
 	return &types.MsgSetPrimaryNameResponse{}, nil
 }
@@ -407,28 +345,10 @@ func (k Keeper) SetPrimaryName(goCtx context.Context, msg *types.MsgSetPrimaryNa
 func (k Keeper) AttestStateDigest(goCtx context.Context, msg *types.MsgAttestStateDigest) (*types.MsgAttestStateDigestResponse, error) {
 	ctx := sdk.UnwrapSDKContext(goCtx)
 
+	// Emits xid_attestation_submitted
 	if err := k.SubmitAttestation(ctx, msg); err != nil {
 		return nil, err
 	}
-
-	count := k.GetAttestationCount(ctx, msg.Digest)
-	finalized := k.IsDigestFinalized(ctx, msg.Digest)
-
-	// The attestation is stored under the canonical spelling of the signer.
-	validator := msg.Signer
-	if signer, err := canonicalSigner(msg.Signer); err == nil {
-		validator = signer
-	}
-
-	ctx.EventManager().EmitEvents(sdk.Events{
-		sdk.NewEvent(
-			"xid_attestation_submitted",
-			sdk.NewAttribute("validator", validator),
-			sdk.NewAttribute("digest", msg.Digest),
-			sdk.NewAttribute("count", fmt.Sprintf("%d", count)),
-			sdk.NewAttribute("finalized", fmt.Sprintf("%t", finalized)),
-		),
-	})
 
 	return &types.MsgAttestStateDigestResponse{}, nil
 }
