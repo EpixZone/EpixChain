@@ -75,6 +75,7 @@ Where:
 | `max_supply` | Int | Maximum total supply | 42B EPIX |
 | `community_pool_rate` | Dec | Community pool allocation | 0.02 (2%) |
 | `staking_rewards_rate` | Dec | Staking rewards allocation | 0.98 (98%) |
+| `min_validator_self_delegation` | Int | Minimum self-delegation to create a validator | 1,000,000 EPIX |
 
 ## Key Features
 
@@ -177,6 +178,12 @@ All responses are returned as plain text numbers in EPIX units (not aEPIX).
 ## CLI Commands
 
 ### Update Parameters (Governance)
+
+`MsgUpdateParams` can only be executed by the governance module, so the
+command submits a governance proposal that carries it. All eight parameters
+must be given, because the proposal replaces the whole parameter set. Copy the
+values you do not want to change from `epixd query epixmint params`.
+
 ```bash
 epixd tx epixmint update-params \
   aepix \
@@ -186,8 +193,22 @@ epixd tx epixmint update-params \
   42000000000000000000000000000 \
   0.02 \
   0.98 \
+  1000000000000000000000000 \
+  --title "Update EpixMint parameters" \
+  --summary "Why the change is needed" \
+  --deposit 1000000000000000000000aepix \
   --from mykey
 ```
+
+The arguments are, in order: `mint_denom`, `initial_annual_mint_amount`,
+`annual_reduction_rate`, `block_time_seconds`, `max_supply`,
+`community_pool_rate`, `staking_rewards_rate` and
+`min_validator_self_delegation`. Add `--generate-only` to print the
+transaction without sending it.
+
+A proposal written as a JSON file is submitted with
+`epixd tx gov submit-proposal proposal.json`. See
+`docs/epixmint-governance-proposal-example.json` for the format.
 
 ## Migration from Standard Mint Module
 
