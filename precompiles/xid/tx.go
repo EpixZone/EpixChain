@@ -492,7 +492,10 @@ func (p Precompile) UnlinkIdentity(
 
 	newRoot := p.xidKeeper.RecomputeAndStoreContentRoot(ctx, tld, name)
 	p.xidKeeper.UpdateDomainInTree(ctx, tld, name)
-	p.xidKeeper.EmitIdentitiesUnlinkedEvents(ctx, tld, name, []string{identityAddress}, newRoot)
+	// The event names the address as stored. A record linked before v0.7.6
+	// can have an address that is not valid UTF-8 in calldata, which is
+	// stored in its JSON form.
+	p.xidKeeper.EmitIdentitiesUnlinkedEvents(ctx, tld, name, []string{existing.Address}, newRoot)
 
 	if err := p.EmitIdentityUnlinked(ctx, stateDB, name, tld, identityAddress); err != nil {
 		return nil, err

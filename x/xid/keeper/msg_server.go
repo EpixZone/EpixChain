@@ -258,7 +258,9 @@ func (k Keeper) UnlinkIdentity(goCtx context.Context, msg *types.MsgUnlinkIdenti
 
 	newRoot := k.RecomputeAndStoreContentRoot(ctx, tld, name)
 	k.UpdateDomainInTree(ctx, tld, name)
-	k.EmitIdentitiesUnlinkedEvents(ctx, tld, name, []string{msg.Address}, newRoot)
+	// The event names the address as stored. A message nested in another
+	// one can carry bytes that are not valid UTF-8.
+	k.EmitIdentitiesUnlinkedEvents(ctx, tld, name, []string{identity.Address}, newRoot)
 
 	return &types.MsgUnlinkIdentityResponse{}, nil
 }

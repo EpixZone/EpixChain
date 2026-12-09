@@ -742,7 +742,9 @@ func (k Keeper) RemoveLinkedIdentityEntry(ctx sdk.Context, tld, name, address st
 	ctx.EventManager().EmitEvent(sdk.NewEvent(
 		"xid_identity_removed",
 		sdk.NewAttribute("name", name+"."+tld),
-		sdk.NewAttribute("address", address),
+		// The address as stored, which is valid UTF-8 even when the record
+		// was linked before v0.7.6 with bytes that are not.
+		sdk.NewAttribute("address", identity.Address),
 	))
 	return nil
 }

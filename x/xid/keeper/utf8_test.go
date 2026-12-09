@@ -2,6 +2,7 @@ package keeper_test
 
 import (
 	"testing"
+	"unicode/utf8"
 
 	"github.com/stretchr/testify/require"
 
@@ -73,4 +74,33 @@ func TestProfileAndDNS_RefuseInvalidUTF8(t *testing.T) {
 	require.ErrorIs(t, dns.ValidateBasic(), types.ErrInvalidDNSRecord)
 	dns.Record.Value = "v=ünï"
 	require.NoError(t, dns.ValidateBasic())
+}
+
+// A record linked on v0.7.5 with an address that is not valid UTF-8 is
+// stored under the key of the raw bytes, with the address rewritten by the
+// JSON encoder. An unlink or remove names it by the raw bytes, which a
+// message nested in another one can carry. The events must carry the stored
+// address, which is valid UTF-8.
+func TestUnlinkAndRemove_EventsCarryTheStoredAddress(t *testing.T) {
+	ctx, k, owner := newTreeResetKeeper(t, "alice")
+
+	// ImportLinkedIdentityEntry writes what the old binary wrote: the same
+	// key and the same JSON, with no UTF-8 check.
+	const raw = "epix1x\xff"
+	require.NoError(t, k.ImportLinkedIdentityEntry(ctx, "epix", "alice", types.LinkedIdentity{Address: raw, Label: "old", Active: true}))
+	all := k.GetAllLinkedIdentities(ctx, "epix", "alice")
+	require.Len(t, all, 1)
+	stored := all[0].Address
+	require.True(t, utf8.ValidString(stored))
+	require.NotEqual(t, raw, stored)
+
+	ctx = ctx.WithEventManager(sdk.NewEventManager())
+	_, err := k.UnlinkIdentity(ctx, &types.MsgUnlinkIdentity{Owner: owner.String(), Name: "alice", Tld: "epix", Address: raw})
+	require.NoError(t, err)
+	require.Equal(t, []string{stored}, eventValues(ctx, "xid_identity_unlinked", "address"))
+
+	ctx = ctx.WithEventManager(sdk.NewEventManager())
+	_, err = k.RemoveIdentity(ctx, &types.MsgRemoveIdentity{Owner: owner.String(), Name: "alice", Tld: "epix", Address: raw})
+	require.NoError(t, err)
+	require.Equal(t, []string{stored}, eventValues(ctx, "xid_identity_removed", "address"))
 }

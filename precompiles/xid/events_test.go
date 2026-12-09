@@ -2,6 +2,7 @@ package xid_test
 
 import (
 	"strings"
+	"unicode/utf8"
 
 	"github.com/ethereum/go-ethereum/common"
 	ethtypes "github.com/ethereum/go-ethereum/core/types"
@@ -276,4 +277,47 @@ func (s *TxTestSuite) TestTransferName_ReportsPrimaryNameChanges() {
 	})
 	s.Require().Len(s.stateDB.logs, 1)
 	s.Require().Empty(primaryNameSetEvents(events))
+}
+
+// A record linked on v0.7.5 with an address that is not valid UTF-8 is
+// stored under the key of the raw bytes, with the address rewritten by the
+// JSON encoder. An unlink or remove names it by the raw bytes. The Cosmos
+// events must carry the stored address: an event attribute that is not valid
+// UTF-8 is refused by clients that decode events with the standard protobuf
+// library.
+func (s *TxTestSuite) TestUnlinkAndRemove_EventsCarryTheStoredAddress() {
+	// ImportLinkedIdentityEntry writes what the old binary wrote: the same
+	// key and the same JSON, with no UTF-8 check.
+	const raw = "epix1x\xff"
+	s.Require().NoError(s.keeper.ImportLinkedIdentityEntry(s.ctx, "epix", "alice",
+		types.LinkedIdentity{Address: raw, Label: "old", Active: true}))
+
+	all := s.keeper.GetAllLinkedIdentities(s.ctx, "epix", "alice")
+	s.Require().Len(all, 1)
+	stored := all[0].Address
+	s.Require().True(utf8.ValidString(stored))
+	s.Require().NotEqual(raw, stored)
+
+	addresses := func(events sdk.Events, eventType string) []string {
+		var out []string
+		for _, ev := range events {
+			if ev.Type != eventType {
+				continue
+			}
+			attr, ok := ev.GetAttribute("address")
+			s.Require().True(ok)
+			out = append(out, attr.Value)
+		}
+		return out
+	}
+
+	unlinkEvents := s.cosmosEvents(func() {
+		s.Require().NoError(s.call(xid.UnlinkIdentityMethod, "alice", "epix", raw))
+	})
+	s.Require().Equal([]string{stored}, addresses(unlinkEvents, "xid_identity_unlinked"))
+
+	removeEvents := s.cosmosEvents(func() {
+		s.Require().NoError(s.call(xid.RemoveIdentityMethod, "alice", "epix", raw))
+	})
+	s.Require().Equal([]string{stored}, addresses(removeEvents, "xid_identity_removed"))
 }
