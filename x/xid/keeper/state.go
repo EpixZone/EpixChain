@@ -3,6 +3,7 @@ package keeper
 import (
 	"encoding/binary"
 	"encoding/json"
+	"unicode/utf8"
 
 	"github.com/cosmos/evm/x/xid/types"
 
@@ -389,10 +390,34 @@ func (k Keeper) GetAllDNSRecords(ctx sdk.Context, tld, name string) []types.DNSR
 // Linked Identities
 // ---------------------------------------------------------------------------
 
-// identityReverseEntry is the value stored in the identity address reverse index.
+// identityReverseEntry is the value stored in the identity address reverse
+// index. Address is the identity address the entry belongs to; entries
+// written before v0.7.6 do not have it.
 type identityReverseEntry struct {
-	Tld  string `json:"tld"`
-	Name string `json:"name"`
+	Tld     string `json:"tld"`
+	Name    string `json:"name"`
+	Address string `json:"address,omitempty"`
+}
+
+// The linked identity record key and the reverse index key hold only 8 bytes
+// of sha256(address), so two different addresses can share a key. The keys
+// are not changed (that would need a store migration). Instead every read
+// compares the address stored in the value with the address asked for, and a
+// write is refused when the key already holds another address's value.
+
+// storedText returns s as it reads back from the store. Records are stored as
+// JSON, whose encoder replaces each byte that is not valid UTF-8 with U+FFFD.
+// New records only take valid UTF-8, but a binary before v0.7.6 took any
+// bytes through the precompile. Such a record must still be found by the
+// address it was linked with, so that it can be unlinked and removed.
+func storedText(s string) string {
+	if utf8.ValidString(s) {
+		return s
+	}
+	bz, _ := json.Marshal(s)
+	var stored string
+	_ = json.Unmarshal(bz, &stored)
+	return stored
 }
 
 // SetLinkedIdentityEntry stores a linked identity for a name.
@@ -421,13 +446,29 @@ func (k Keeper) SetLinkedIdentityEntry(ctx sdk.Context, tld, name string, identi
 					"address %s is already linked to %s.%s", identity.Address, existing.Name, existing.Tld,
 				)
 			}
+			// The entry belongs to another address with the same key.
+			if existing.Address != "" && existing.Address != identity.Address {
+				return types.ErrIdentityAlreadyLinked.Wrapf(
+					"address %s shares its index entry with %s, which is bound to %s.%s",
+					identity.Address, existing.Address, existing.Name, existing.Tld,
+				)
+			}
 		}
 	}
 
 	// A new record counts against the cap. Re-linking an address the name
 	// already has a record for (a label update, or re-activating a revoked
-	// identity) replaces that record, so it is allowed at the cap.
-	if !store.Has(types.LinkedIdentityKey(tld, name, identity.Address)) {
+	// identity) replaces that record, so it is allowed at the cap. A record
+	// of another address under the same key is never replaced.
+	if bz := store.Get(types.LinkedIdentityKey(tld, name, identity.Address)); bz != nil {
+		var existing types.LinkedIdentity
+		if err := json.Unmarshal(bz, &existing); err == nil && existing.Address != identity.Address {
+			return types.ErrIdentityAlreadyLinked.Wrapf(
+				"address %s shares its record key with %s, which is linked to %s.%s",
+				identity.Address, existing.Address, name, tld,
+			)
+		}
+	} else {
 		if count := k.CountLinkedIdentities(ctx, tld, name); count >= types.MaxLinkedIdentitiesPerName {
 			return types.ErrTooManyLinkedIdentities.Wrapf(
 				"%s.%s has %d identity records, the maximum is %d; remove a revoked identity first",
@@ -451,7 +492,7 @@ func (k Keeper) SetLinkedIdentityEntry(ctx sdk.Context, tld, name string, identi
 	store.Set(types.LinkedIdentityKey(tld, name, identity.Address), bz)
 
 	// Write the reverse index
-	revBz, _ := json.Marshal(identityReverseEntry{Tld: tld, Name: name})
+	revBz, _ := json.Marshal(identityReverseEntry{Tld: tld, Name: name, Address: identity.Address})
 	store.Set(revKey, revBz)
 
 	return nil
@@ -469,9 +510,26 @@ func (k Keeper) ImportLinkedIdentityEntry(ctx sdk.Context, tld, name string, ide
 	revKey := types.LinkedIdentityReverseKey(identity.Address)
 	if bz := store.Get(revKey); bz != nil {
 		var existing identityReverseEntry
-		if err := json.Unmarshal(bz, &existing); err == nil && (existing.Tld != tld || existing.Name != name) {
+		if err := json.Unmarshal(bz, &existing); err == nil {
+			if existing.Tld != tld || existing.Name != name {
+				return types.ErrIdentityAlreadyLinked.Wrapf(
+					"address %s is already linked to %s.%s", identity.Address, existing.Name, existing.Tld,
+				)
+			}
+			if existing.Address != "" && existing.Address != identity.Address {
+				return types.ErrIdentityAlreadyLinked.Wrapf(
+					"address %s shares its index entry with %s, which is bound to %s.%s",
+					identity.Address, existing.Address, existing.Name, existing.Tld,
+				)
+			}
+		}
+	}
+	if bz := store.Get(types.LinkedIdentityKey(tld, name, identity.Address)); bz != nil {
+		var existing types.LinkedIdentity
+		if err := json.Unmarshal(bz, &existing); err == nil && existing.Address != identity.Address {
 			return types.ErrIdentityAlreadyLinked.Wrapf(
-				"address %s is already linked to %s.%s", identity.Address, existing.Name, existing.Tld,
+				"address %s shares its record key with %s, which is linked to %s.%s",
+				identity.Address, existing.Address, name, tld,
 			)
 		}
 	}
@@ -496,12 +554,13 @@ func (k Keeper) ImportLinkedIdentityEntry(ctx sdk.Context, tld, name string, ide
 
 	bz, _ := json.Marshal(identity)
 	store.Set(types.LinkedIdentityKey(tld, name, identity.Address), bz)
-	revBz, _ := json.Marshal(identityReverseEntry{Tld: tld, Name: name})
+	revBz, _ := json.Marshal(identityReverseEntry{Tld: tld, Name: name, Address: identity.Address})
 	store.Set(revKey, revBz)
 	return nil
 }
 
-// GetLinkedIdentityEntry retrieves a specific linked identity by address
+// GetLinkedIdentityEntry retrieves a specific linked identity by address. A
+// record of another address that shares the key is not returned.
 func (k Keeper) GetLinkedIdentityEntry(ctx sdk.Context, tld, name, address string) (types.LinkedIdentity, bool) {
 	store := ctx.KVStore(k.storeKey)
 	bz := store.Get(types.LinkedIdentityKey(tld, name, address))
@@ -513,23 +572,27 @@ func (k Keeper) GetLinkedIdentityEntry(ctx sdk.Context, tld, name, address strin
 	if err := json.Unmarshal(bz, &identity); err != nil {
 		return types.LinkedIdentity{}, false
 	}
+	if identity.Address != storedText(address) {
+		return types.LinkedIdentity{}, false
+	}
 	return identity, true
 }
 
 // RevokeLinkedIdentityEntry marks a linked identity as revoked (inactive) without removing it from the store.
 // The reverse index is preserved so the address cannot be re-used on a different xID.
 func (k Keeper) RevokeLinkedIdentityEntry(ctx sdk.Context, tld, name, address string) error {
-	store := ctx.KVStore(k.storeKey)
-	key := types.LinkedIdentityKey(tld, name, address)
-	bz := store.Get(key)
-	if bz == nil {
+	identity, found := k.GetLinkedIdentityEntry(ctx, tld, name, address)
+	if !found {
 		return types.ErrIdentityNotFound.Wrapf("identity %s not found for %s.%s", address, name, tld)
 	}
+	k.revokeLinkedIdentityAt(ctx, types.LinkedIdentityKey(tld, name, address), identity)
+	return nil
+}
 
-	var identity types.LinkedIdentity
-	if err := json.Unmarshal(bz, &identity); err != nil {
-		return err
-	}
+// revokeLinkedIdentityAt marks the identity record stored under key as
+// revoked and releases its RLN commitment.
+func (k Keeper) revokeLinkedIdentityAt(ctx sdk.Context, key []byte, identity types.LinkedIdentity) {
+	store := ctx.KVStore(k.storeKey)
 
 	identity.Active = false
 	identity.RevokedAt = uint64(ctx.BlockHeight()) //nolint:gosec // G115
@@ -542,7 +605,6 @@ func (k Keeper) RevokeLinkedIdentityEntry(ctx sdk.Context, tld, name, address st
 
 	updated, _ := json.Marshal(identity)
 	store.Set(key, updated)
-	return nil
 }
 
 // RemoveLinkedIdentityEntry deletes a revoked linked identity record from a
@@ -563,6 +625,20 @@ func (k Keeper) RemoveLinkedIdentityEntry(ctx sdk.Context, tld, name, address st
 
 	store := ctx.KVStore(k.storeKey)
 	store.Delete(types.LinkedIdentityKey(tld, name, address))
+
+	// With the record gone, the reverse index entry is the only trace of the
+	// address. An entry written before v0.7.6 does not name it: add it, so the
+	// entry can still be told apart from another address with the same key
+	// and can be exported.
+	revKey := types.LinkedIdentityReverseKey(address)
+	if bz := store.Get(revKey); bz != nil {
+		var entry identityReverseEntry
+		if err := json.Unmarshal(bz, &entry); err == nil && entry.Address == "" {
+			entry.Address = identity.Address
+			revBz, _ := json.Marshal(entry)
+			store.Set(revKey, revBz)
+		}
+	}
 
 	// Revoking already released the RLN commitment. Release it here too in
 	// case a record still carries one, but only if it points at this identity.
@@ -656,7 +732,8 @@ func (k Keeper) IterateRlnRoster(ctx sdk.Context, cb func(types.RlnRosterEntry) 
 	}
 }
 
-// GetLinkedIdentityOwner returns the tld and name that an identity address is linked to.
+// GetLinkedIdentityOwner returns the tld and name that an identity address is
+// linked to. An entry of another address that shares the key is not returned.
 func (k Keeper) GetLinkedIdentityOwner(ctx sdk.Context, address string) (tld, name string, found bool) {
 	store := ctx.KVStore(k.storeKey)
 	bz := store.Get(types.LinkedIdentityReverseKey(address))
@@ -666,6 +743,20 @@ func (k Keeper) GetLinkedIdentityOwner(ctx sdk.Context, address string) (tld, na
 	var entry identityReverseEntry
 	if err := json.Unmarshal(bz, &entry); err != nil {
 		return "", "", false
+	}
+	if entry.Address != "" {
+		if entry.Address != storedText(address) {
+			return "", "", false
+		}
+		return entry.Tld, entry.Name, true
+	}
+	// An entry written before v0.7.6 does not name its address. The identity
+	// record under the same key hash does, as long as it exists.
+	if bz := store.Get(types.LinkedIdentityKey(entry.Tld, entry.Name, address)); bz != nil {
+		var identity types.LinkedIdentity
+		if err := json.Unmarshal(bz, &identity); err == nil && identity.Address != storedText(address) {
+			return "", "", false
+		}
 	}
 	return entry.Tld, entry.Name, true
 }
