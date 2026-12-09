@@ -220,10 +220,7 @@ func txsWithinBytes(txs [][]byte, maxBytes int64) [][]byte {
 	return txs
 }
 
-// processProposalWithVoteExts checks the injected commit of a proposed block
-// and hands the remaining transactions to the EVM mempool's ProcessProposal
-// (which decodes each one, runs the ante handlers and enforces the block gas
-// limit).
+// processProposalWithVoteExts checks the injected commit of a proposed block.
 //
 // tx[0] is written by the proposer, so everything PreBlocker reads from it
 // must be checked here against what CometBFT itself vouches for: the proposed
@@ -231,29 +228,31 @@ func txsWithinBytes(txs [][]byte, maxBytes int64) [][]byte {
 // (see prepareProposalWithVoteExts), so a faulty validator cannot make honest
 // proposals fail. The extension signatures are checked in PreBlocker, vote by
 // vote, where a bad one is skipped.
+//
+// The transactions after tx[0] are NOT verified here, on purpose. A block is
+// rejected as a whole, so verifying them is only safe if PrepareProposal can
+// never select a transaction that fails the same check on another node, and
+// today it can: when an account's transaction passes the ante handler but
+// does not fit the block, the EVM mempool still offers that account's next
+// nonce, which then fails here with a nonce gap. Rejecting such a block on
+// every validator would stall the chain. A transaction that cannot run fails
+// in FinalizeBlock instead, as it always has.
 func (app *EVMD) processProposalWithVoteExts() sdk.ProcessProposalHandler {
 	accept := &abci.ResponseProcessProposal{Status: abci.ResponseProcessProposal_ACCEPT}
 	reject := &abci.ResponseProcessProposal{Status: abci.ResponseProcessProposal_REJECT}
 	return func(ctx sdk.Context, req *abci.RequestProcessProposal) (*abci.ResponseProcessProposal, error) {
-		txs := req.Txs
-		if len(req.ProposedLastCommit.Votes) > 0 {
-			if len(txs) == 0 {
-				ctx.Logger().Error("rejecting proposal: the injected commit is missing", "height", req.Height)
-				return reject, nil
-			}
-			if err := validateInjectedCommit(txs[0], req.ProposedLastCommit); err != nil {
-				ctx.Logger().Error("rejecting proposal: bad injected commit", "height", req.Height, "err", err)
-				return reject, nil
-			}
-			txs = txs[1:]
-		}
-		inner := app.evmProcessProposal
-		if inner == nil {
+		if len(req.ProposedLastCommit.Votes) == 0 {
 			return accept, nil
 		}
-		reqCopy := *req
-		reqCopy.Txs = txs
-		return inner(ctx, &reqCopy)
+		if len(req.Txs) == 0 {
+			ctx.Logger().Error("rejecting proposal: the injected commit is missing", "height", req.Height)
+			return reject, nil
+		}
+		if err := validateInjectedCommit(req.Txs[0], req.ProposedLastCommit); err != nil {
+			ctx.Logger().Error("rejecting proposal: bad injected commit", "height", req.Height, "err", err)
+			return reject, nil
+		}
+		return accept, nil
 	}
 }
 

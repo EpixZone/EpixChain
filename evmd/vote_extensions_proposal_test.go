@@ -575,11 +575,11 @@ func TestCraftedInjectedCommitGivesSameStateOnEveryNode(t *testing.T) {
 }
 
 // ProcessProposal accepts tx[0] only when it is the extended form of the
-// proposed last commit, which CometBFT itself checks, and hands the other
-// transactions to the EVM mempool's ProcessProposal.
+// proposed last commit, which CometBFT itself checks. It does not verify the
+// transactions after tx[0]: a bad one fails in FinalizeBlock, it does not get
+// the whole block rejected.
 func TestProcessProposalChecksInjectedCommit(t *testing.T) {
 	n := vepNewNode(t, vepKeys(4))
-	require.NotNil(t, n.app.evmProcessProposal, "the test app runs the EVM mempool")
 	n.commitBlock1(t)
 
 	const maxTxBytes = 100_000
@@ -644,7 +644,6 @@ func TestProcessProposalChecksInjectedCommit(t *testing.T) {
 		})}, "vote 3 has a 129 byte extension signature"},
 		{"padding after the commit", [][]byte{padded}, "over the limit"},
 		{"a 1 MB extension injected as it is", [][]byte{vepMarshalCommit(t, oversized.Votes...)}, "over the limit"},
-		{"a later transaction that does not decode", [][]byte{honestTx0, undecodable}, ""},
 	}
 	for _, tc := range rejected {
 		t.Run("reject "+tc.name, func(t *testing.T) {
@@ -670,6 +669,7 @@ func TestProcessProposalChecksInjectedCommit(t *testing.T) {
 		})}, last},
 		{"the block PrepareProposal built with a validator absent", n.prepareBlock2(t, withAbsent, maxTxBytes), vepLastCommit(withAbsent)},
 		{"the block PrepareProposal built from a commit with a 1 MB extension", n.prepareBlock2(t, oversized, maxTxBytes), vepLastCommit(oversized)},
+		{"a later transaction that does not decode", [][]byte{honestTx0, undecodable}, last},
 	}
 	for _, tc := range accepted {
 		t.Run("accept "+tc.name, func(t *testing.T) {
