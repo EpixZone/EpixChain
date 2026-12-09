@@ -12,6 +12,8 @@ import (
 	"github.com/cosmos/evm/x/epixmint"
 	"github.com/cosmos/evm/x/epixmint/types"
 
+	"cosmossdk.io/math"
+
 	"github.com/cosmos/cosmos-sdk/codec"
 	codectypes "github.com/cosmos/cosmos-sdk/codec/types"
 	sdk "github.com/cosmos/cosmos-sdk/types"
@@ -280,4 +282,36 @@ func (s *KeeperTestSuite) TestUpdateParams_InitialAmountAboveMaxSupply() {
 	s.Require().Equal(types.DefaultParams(), s.keeper.GetParams(s.ctx))
 
 	s.Require().ErrorContains(s.keeper.SetParams(s.ctx, params), "cannot exceed max supply")
+}
+
+// mint_denom is fixed once the chain has params. Genesis may still pick any
+// valid denom.
+func (s *KeeperTestSuite) TestUpdateParams_MintDenomCannotChange() {
+	custom := types.DefaultParams()
+	custom.MintDenom = "uepix"
+	s.Require().NoError(s.keeper.SetParams(s.ctx, custom), "genesis can use another denom")
+
+	s.SetupTest()
+	s.Require().NoError(s.keeper.SetParams(s.ctx, types.DefaultParams()))
+
+	params := types.DefaultParams()
+	params.MintDenom = "aepx"
+	s.Require().NoError(params.Validate(), "the typo is a valid denom on its own")
+
+	_, err := s.keeper.UpdateParams(s.ctx, &types.MsgUpdateParams{Authority: s.keeper.GetAuthority(), Params: params})
+	s.Require().ErrorContains(err, "mint_denom cannot be changed")
+	s.Require().Equal("aepix", s.keeper.GetParams(s.ctx).MintDenom)
+
+	// The next block still mints aepix and nothing else.
+	supply, _ := math.NewIntFromString("1000000000000000000000000000")
+	s.bankKeeper.SetSupply("aepix", supply)
+	s.Require().NoError(s.keeper.MintCoins(s.ctx))
+	s.Require().True(s.bankKeeper.MintCalled)
+	s.Require().Equal("aepix", s.bankKeeper.LastMintedDenom)
+
+	// Changing other fields with the same denom still works.
+	params = types.DefaultParams()
+	params.BlockTimeSeconds = 3
+	_, err = s.keeper.UpdateParams(s.ctx, &types.MsgUpdateParams{Authority: s.keeper.GetAuthority(), Params: params})
+	s.Require().NoError(err)
 }

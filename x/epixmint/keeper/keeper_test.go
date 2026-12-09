@@ -231,6 +231,7 @@ type MockBankKeeper struct {
 	MintCalled       bool
 	SendCalled       bool
 	LastMintedAmount math.Int
+	LastMintedDenom  string
 	LastSentAmount   math.Int
 }
 
@@ -252,6 +253,7 @@ func (m *MockBankKeeper) MintCoins(ctx context.Context, moduleName string, amt s
 	m.MintCalled = true
 	if len(amt) > 0 {
 		m.LastMintedAmount = amt[0].Amount
+		m.LastMintedDenom = amt[0].Denom
 	}
 	return nil
 }

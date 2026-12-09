@@ -45,7 +45,7 @@ The EpixMint module controls token emission with the following parameters:
 - Amounts are in extended precision (multiply by 10^18)
 - Rates are decimal strings (e.g., "0.25" for 25%)
 - All eight parameters must be included in every proposal. `MsgUpdateParams` replaces the whole parameter set, and a parameter left out of the JSON is read as zero.
-- The chain rejects a proposal where `initial_annual_mint_amount`, `max_supply`, `min_validator_self_delegation` or `block_time_seconds` is zero, or where `initial_annual_mint_amount` is larger than `max_supply`.
+- The chain rejects a proposal where `initial_annual_mint_amount`, `max_supply`, `min_validator_self_delegation` or `block_time_seconds` is zero, where `initial_annual_mint_amount` is larger than `max_supply`, or where `mint_denom` differs from the current one.
 - Zero is a valid value for `annual_reduction_rate` (no decay) and `community_pool_rate`, so the chain cannot tell when one of these was left out. Check them by hand before you submit.
 - Copy the current values from `epixd query epixmint params` and change only the fields you mean to change.
 
