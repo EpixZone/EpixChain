@@ -161,11 +161,44 @@ pattern.
   the `lookback_blocks` limit only rejects values above 100000. With the
   beacon on, `latestBeacon()` costs the same gas as before.
 - The upgrade plan is named `v0.7.6` (`UpgradeName_v0_7_6` in
-  `evmd/upgrades.go`). Its handler only runs the module migrations, and none
-  is pending: a validator that reaches the upgrade height on a binary without
-  this handler stops with `UPGRADE "v0.7.6" NEEDED`.
-- No store migration: all new fields start empty, and the state digest is
-  unchanged until the first commitment is set.
+  `evmd/upgrades.go`). A validator that reaches the upgrade height on a
+  binary without its handler stops with `UPGRADE "v0.7.6" NEEDED`.
+- The handler does three things, in this order:
+  1. It runs the module migrations. None is pending.
+  2. It rebuilds the xID name tree once (`ResetAndRebuildTree`). From v0.7.6
+     a precompile write updates only the leaf of its own name. Before, it
+     rebuilt the whole tree. The rebuild deletes every stored leaf index and
+     tree node and builds them again from the name records, with leaf
+     indexes in sorted order (by TLD, then name).
+  3. It deletes the attestations of old digests
+     (`PruneAttestationsExcept`). Before v0.7.6 a precompile write stored a
+     new digest without deleting the attestations of the one it replaced.
+     The attestations of the digest that is current after the rebuild are
+     kept.
+- What the rebuild changes:
+  - Name records, profiles, DNS records and identities are not changed.
+  - If the tree is already a clean sorted rebuild at the upgrade height, the
+    digest stays the same and its attestations are kept. This is the case
+    when the last xID writes before the upgrade went through the precompile.
+  - Otherwise the digest and the `leaf_index` of names change in the upgrade
+    block, and the attestations of the old digest are deleted. This happens
+    when a Cosmos `MsgRegisterName` added a name that does not sort last and
+    no precompile write followed it, or after a Cosmos xID message that
+    spelled a name with uppercase letters.
+  - In both cases the height stored with the digest becomes the upgrade
+    height.
+  - The upgrade log has the line `rebuilt the xID name tree` with the new
+    digest and `changed=true` or `changed=false`.
+- What the attestation cleanup changes:
+  - It deletes at most 100,000 keys in the upgrade block. With 21 validators
+    a digest holds about 44 keys.
+  - The upgrade log has the line `removed xID attestations of old digests`
+    with the number of keys. If it says `more_left=true`, the rest stays in
+    the store. Count the leftover keys on a mainnet export before the
+    upgrade if you want to be sure the limit is enough.
+  - `QueryAttestations` for an old digest returns no attestations afterwards.
+- No migration of records: all new fields start empty. The new
+  `rln_commitment` field does not change a leaf until a commitment is set.
 - Vote extensions stay compatible in both directions during the switch: an
   older binary ignores the three new fields, and the new binary accepts
   extensions without a beacon or without a validator set hash.
@@ -182,3 +215,7 @@ pattern.
   `h + 1`), without verifying CometBFT headers.
 - EpixNet nodes build the channel RLN roster from `RlnRoster`, verified
   against the attested digest, instead of an owner-signed roster.
+- A digest, a `leaf_index` or a proof fetched before the upgrade height may
+  not be valid after it. Fetch them again after the upgrade. If the digest
+  changed, it has no attestations at first and becomes final again once the
+  validators have attested it in the following blocks.
