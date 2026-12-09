@@ -1,6 +1,8 @@
 package xid_test
 
 import (
+	"strings"
+
 	"github.com/ethereum/go-ethereum/common"
 	ethtypes "github.com/ethereum/go-ethereum/core/types"
 
@@ -56,6 +58,7 @@ func (s *TxTestSuite) TestWrites_EmitTheCosmosEventsOfTheMsgServer() {
 	msgSide.SetupTest()
 	owner := s.owner.String()
 	other := common.HexToAddress("0x2222222222222222222222222222222222222222")
+	rln := strings.Repeat("0", 63) + "7"
 
 	steps := []struct {
 		method string
@@ -118,6 +121,38 @@ func (s *TxTestSuite) TestWrites_EmitTheCosmosEventsOfTheMsgServer() {
 				return err
 			},
 			[]string{"xid_identity_removed"},
+		},
+		{
+			xid.LinkIdentityMethod, []interface{}{"alice", "epix", "epix1rln", "label", rln},
+			func(k types.MsgServer, ctx sdk.Context) error {
+				_, err := k.LinkIdentity(ctx, &types.MsgLinkIdentity{Owner: owner, Name: "alice", Tld: "epix", Identity: types.LinkedIdentity{Address: "epix1rln", Label: "label", RlnCommitment: rln}})
+				return err
+			},
+			[]string{"xid_identity_linked", "xid_rln_commitment_set"},
+		},
+		{
+			xid.LinkIdentityMethod, []interface{}{"alice", "epix", "epix1rln", "renamed", ""},
+			func(k types.MsgServer, ctx sdk.Context) error {
+				_, err := k.LinkIdentity(ctx, &types.MsgLinkIdentity{Owner: owner, Name: "alice", Tld: "epix", Identity: types.LinkedIdentity{Address: "epix1rln", Label: "renamed"}})
+				return err
+			},
+			[]string{"xid_identity_linked", "xid_rln_commitment_set"},
+		},
+		{
+			xid.LinkIdentityMethod, []interface{}{"alice", "epix", "epix1rln", "renamed", rln},
+			func(k types.MsgServer, ctx sdk.Context) error {
+				_, err := k.LinkIdentity(ctx, &types.MsgLinkIdentity{Owner: owner, Name: "alice", Tld: "epix", Identity: types.LinkedIdentity{Address: "epix1rln", Label: "renamed", RlnCommitment: rln}})
+				return err
+			},
+			[]string{"xid_identity_linked", "xid_rln_commitment_set"},
+		},
+		{
+			xid.UnlinkIdentityMethod, []interface{}{"alice", "epix", "epix1rln"},
+			func(k types.MsgServer, ctx sdk.Context) error {
+				_, err := k.UnlinkIdentity(ctx, &types.MsgUnlinkIdentity{Owner: owner, Name: "alice", Tld: "epix", Address: "epix1rln"})
+				return err
+			},
+			[]string{"xid_identity_unlinked", "xid_rln_commitment_set"},
 		},
 		{
 			xid.SetPrimaryNameMethod, []interface{}{"second", "epix"},

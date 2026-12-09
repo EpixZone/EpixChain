@@ -2,6 +2,9 @@ package keeper
 
 import (
 	"fmt"
+	"strconv"
+
+	"github.com/cosmos/evm/x/xid/types"
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
 )
@@ -20,32 +23,38 @@ func (k Keeper) EmitProfileUpdatedEvent(ctx sdk.Context, tld, name, owner string
 	))
 }
 
-// EmitDNSRecordSetEvent reports that a DNS record of the name was stored.
-func (k Keeper) EmitDNSRecordSetEvent(ctx sdk.Context, tld, name, value string) {
+// EmitDNSRecordSetEvent reports that a DNS record of the name was stored. A
+// name holds one record per type, so the type says which one.
+func (k Keeper) EmitDNSRecordSetEvent(ctx sdk.Context, tld, name string, record types.DNSRecord) {
 	ctx.EventManager().EmitEvent(sdk.NewEvent(
 		"xid_dns_record_set",
 		sdk.NewAttribute("name", name+"."+tld),
-		sdk.NewAttribute("value", value),
+		sdk.NewAttribute("value", record.Value),
+		sdk.NewAttribute("record_type", strconv.FormatUint(uint64(record.RecordType), 10)),
+		sdk.NewAttribute("ttl", strconv.FormatUint(uint64(record.Ttl), 10)),
 	))
 }
 
-// EmitDNSRecordDeletedEvent reports that a DNS record of the name was deleted.
-func (k Keeper) EmitDNSRecordDeletedEvent(ctx sdk.Context, tld, name string) {
+// EmitDNSRecordDeletedEvent reports which DNS record of the name was deleted.
+func (k Keeper) EmitDNSRecordDeletedEvent(ctx sdk.Context, tld, name string, recordType uint32) {
 	ctx.EventManager().EmitEvent(sdk.NewEvent(
 		"xid_dns_record_deleted",
 		sdk.NewAttribute("name", name+"."+tld),
+		sdk.NewAttribute("record_type", strconv.FormatUint(uint64(recordType), 10)),
 	))
 }
 
-// EmitIdentityLinkedEvents reports a linked identity and the content root
+// EmitIdentityLinkedEvents reports a linked identity, with the RLN
+// commitment it holds after the link (empty for none), and the content root
 // that results from it.
-func (k Keeper) EmitIdentityLinkedEvents(ctx sdk.Context, tld, name, address, label, contentRoot string) {
+func (k Keeper) EmitIdentityLinkedEvents(ctx sdk.Context, tld, name string, identity types.LinkedIdentity, contentRoot string) {
 	ctx.EventManager().EmitEvents(sdk.Events{
 		sdk.NewEvent(
 			"xid_identity_linked",
 			sdk.NewAttribute("name", name+"."+tld),
-			sdk.NewAttribute("address", address),
-			sdk.NewAttribute("label", label),
+			sdk.NewAttribute("address", identity.Address),
+			sdk.NewAttribute("label", identity.Label),
+			sdk.NewAttribute("rln_commitment", identity.RlnCommitment),
 		),
 		contentRootUpdatedEvent(tld, name, contentRoot),
 	})
@@ -82,6 +91,21 @@ func (k Keeper) EmitPrimaryNameSetEvent(ctx sdk.Context, owner sdk.AccAddress, t
 		sdk.NewAttribute("name", name),
 		sdk.NewAttribute("tld", tld),
 		sdk.NewAttribute("owner", owner.String()),
+	))
+}
+
+// emitRlnCommitmentSet reports the RLN commitment an identity holds from now
+// on (empty for none) and the one it held before. It is emitted for every way
+// a commitment changes: MsgSetRlnCommitment, a link or re-link, and the
+// revocation of the identity by an unlink or a transfer. Following this one
+// event is enough to keep a copy of the roster.
+func emitRlnCommitmentSet(ctx sdk.Context, tld, name, address, commitment, previous string) {
+	ctx.EventManager().EmitEvent(sdk.NewEvent(
+		"xid_rln_commitment_set",
+		sdk.NewAttribute("name", name+"."+tld),
+		sdk.NewAttribute("address", address),
+		sdk.NewAttribute("commitment", commitment),
+		sdk.NewAttribute("previous_commitment", previous),
 	))
 }
 

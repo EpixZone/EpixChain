@@ -286,7 +286,7 @@ func (p Precompile) SetDNSRecord(
 	p.xidKeeper.SetDNSRecordEntry(ctx, tld, name, dnsRecord)
 
 	p.xidKeeper.UpdateDomainInTree(ctx, tld, name)
-	p.xidKeeper.EmitDNSRecordSetEvent(ctx, tld, name, value)
+	p.xidKeeper.EmitDNSRecordSetEvent(ctx, tld, name, dnsRecord)
 
 	// Emit EVM event
 	if err := p.EmitDNSRecordSet(ctx, stateDB, name, tld, recordType, value); err != nil {
@@ -347,7 +347,7 @@ func (p Precompile) DeleteDNSRecord(
 	p.xidKeeper.DeleteDNSRecordEntry(ctx, tld, name, uint32(recordType))
 
 	p.xidKeeper.UpdateDomainInTree(ctx, tld, name)
-	p.xidKeeper.EmitDNSRecordDeletedEvent(ctx, tld, name)
+	p.xidKeeper.EmitDNSRecordDeletedEvent(ctx, tld, name, uint32(recordType))
 
 	// Emit EVM event
 	if err := p.EmitDNSRecordDeleted(ctx, stateDB, name, tld, recordType); err != nil {
@@ -421,7 +421,7 @@ func (p Precompile) LinkIdentity(
 
 	newRoot := p.xidKeeper.RecomputeAndStoreContentRoot(ctx, tld, name)
 	p.xidKeeper.UpdateDomainInTree(ctx, tld, name)
-	p.xidKeeper.EmitIdentityLinkedEvents(ctx, tld, name, identityAddress, label, newRoot)
+	p.xidKeeper.EmitIdentityLinkedEvents(ctx, tld, name, identity, newRoot)
 
 	if err := p.EmitIdentityLinked(ctx, stateDB, name, tld, identityAddress, label); err != nil {
 		return nil, err

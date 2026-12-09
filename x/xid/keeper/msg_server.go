@@ -93,7 +93,7 @@ func (k Keeper) SetDNSRecord(goCtx context.Context, msg *types.MsgSetDNSRecord) 
 
 	k.SetDNSRecordEntry(ctx, tld, name, msg.Record)
 	k.UpdateDomainInTree(ctx, tld, name)
-	k.EmitDNSRecordSetEvent(ctx, tld, name, msg.Record.Value)
+	k.EmitDNSRecordSetEvent(ctx, tld, name, msg.Record)
 
 	return &types.MsgSetDNSRecordResponse{}, nil
 }
@@ -125,7 +125,7 @@ func (k Keeper) DeleteDNSRecord(goCtx context.Context, msg *types.MsgDeleteDNSRe
 
 	k.DeleteDNSRecordEntry(ctx, tld, name, msg.RecordType)
 	k.UpdateDomainInTree(ctx, tld, name)
-	k.EmitDNSRecordDeletedEvent(ctx, tld, name)
+	k.EmitDNSRecordDeletedEvent(ctx, tld, name, msg.RecordType)
 
 	return &types.MsgDeleteDNSRecordResponse{}, nil
 }
@@ -219,7 +219,7 @@ func (k Keeper) LinkIdentity(goCtx context.Context, msg *types.MsgLinkIdentity) 
 
 	newRoot := k.RecomputeAndStoreContentRoot(ctx, tld, name)
 	k.UpdateDomainInTree(ctx, tld, name)
-	k.EmitIdentityLinkedEvents(ctx, tld, name, msg.Identity.Address, msg.Identity.Label, newRoot)
+	k.EmitIdentityLinkedEvents(ctx, tld, name, msg.Identity, newRoot)
 
 	return &types.MsgLinkIdentityResponse{}, nil
 }
@@ -302,17 +302,11 @@ func (k Keeper) SetRlnCommitment(goCtx context.Context, msg *types.MsgSetRlnComm
 	if record.Owner != msg.Owner {
 		return nil, errorsmod.Wrapf(types.ErrNotOwner, "sender %s is not the owner", msg.Owner)
 	}
+	// Emits xid_rln_commitment_set
 	if err := k.SetRlnCommitmentEntry(ctx, tld, name, msg.Address, msg.Commitment); err != nil {
 		return nil, err
 	}
 	k.UpdateDomainInTree(ctx, tld, name)
-
-	ctx.EventManager().EmitEvent(sdk.NewEvent(
-		"xid_rln_commitment_set",
-		sdk.NewAttribute("name", name+"."+tld),
-		sdk.NewAttribute("address", msg.Address),
-		sdk.NewAttribute("commitment", msg.Commitment),
-	))
 	return &types.MsgSetRlnCommitmentResponse{}, nil
 }
 
