@@ -43,6 +43,9 @@ service Msg {
   // SetRlnCommitment sets or clears the RLN membership commitment of an
   // active linked identity.
   rpc SetRlnCommitment(MsgSetRlnCommitment) returns (MsgSetRlnCommitmentResponse);
+  // RemoveIdentity deletes a revoked linked identity record from a name,
+  // which frees its slot under the per-name record limit.
+  rpc RemoveIdentity(MsgRemoveIdentity) returns (MsgRemoveIdentityResponse);
 }
 
 // MsgRegisterName registers a name under a TLD.
@@ -223,3 +226,20 @@ message MsgSetRlnCommitment {
 }
 
 message MsgSetRlnCommitmentResponse {}
+
+// MsgRemoveIdentity deletes a revoked linked identity record from a name. Only
+// the name's owner may send it, and only for a revoked (unlinked) identity.
+// The address stays bound to this name: it can be linked to this name again,
+// but never to another one.
+message MsgRemoveIdentity {
+  option (cosmos.msg.v1.signer) = "owner";
+  option (amino.name) = "cosmos/evm/x/xid/MsgRemoveIdentity";
+
+  string owner = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  string name = 2;
+  string tld = 3;
+  // address is the revoked linked identity's address.
+  string address = 4;
+}
+
+message MsgRemoveIdentityResponse {}

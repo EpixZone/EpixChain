@@ -396,11 +396,15 @@ type identityReverseEntry struct {
 }
 
 // SetLinkedIdentityEntry stores a linked identity for a name.
-// Returns ErrIdentityAlreadyLinked if the identity address is linked to a different xID.
+// Returns ErrIdentityAlreadyLinked if the identity address is linked to a different xID,
+// and ErrTooManyLinkedIdentities if the address is new to the name and the name
+// already holds MaxLinkedIdentitiesPerName records.
 func (k Keeper) SetLinkedIdentityEntry(ctx sdk.Context, tld, name string, identity types.LinkedIdentity) error {
 	store := ctx.KVStore(k.storeKey)
 
 	// Check the reverse index: is this identity address already linked to another name?
+	// The entry stays after the record is removed, so a removed address can
+	// only ever be linked to this name again.
 	revKey := types.LinkedIdentityReverseKey(identity.Address)
 	if bz := store.Get(revKey); bz != nil {
 		var existing identityReverseEntry
@@ -411,6 +415,18 @@ func (k Keeper) SetLinkedIdentityEntry(ctx sdk.Context, tld, name string, identi
 					"address %s is already linked to %s.%s", identity.Address, existing.Name, existing.Tld,
 				)
 			}
+		}
+	}
+
+	// A new record counts against the cap. Re-linking an address the name
+	// already has a record for (a label update, or re-activating a revoked
+	// identity) replaces that record, so it is allowed at the cap.
+	if !store.Has(types.LinkedIdentityKey(tld, name, identity.Address)) {
+		if count := k.CountLinkedIdentities(ctx, tld, name); count >= types.MaxLinkedIdentitiesPerName {
+			return types.ErrTooManyLinkedIdentities.Wrapf(
+				"%s.%s has %d identity records, the maximum is %d; remove a revoked identity first",
+				name, tld, count, types.MaxLinkedIdentitiesPerName,
+			)
 		}
 	}
 
@@ -476,6 +492,42 @@ func (k Keeper) RevokeLinkedIdentityEntry(ctx sdk.Context, tld, name, address st
 
 	updated, _ := json.Marshal(identity)
 	store.Set(key, updated)
+	return nil
+}
+
+// RemoveLinkedIdentityEntry deletes a revoked linked identity record from a
+// name, which frees its slot under MaxLinkedIdentitiesPerName. Only revoked
+// records can be removed: unlink (revoke) an active identity first.
+//
+// The reverse index entry is kept, so the address can never be linked to a
+// different name. The same name may link it again later as a new identity.
+// The name's leaf is updated, so proofs no longer contain the record.
+func (k Keeper) RemoveLinkedIdentityEntry(ctx sdk.Context, tld, name, address string) error {
+	identity, found := k.GetLinkedIdentityEntry(ctx, tld, name, address)
+	if !found {
+		return types.ErrIdentityNotFound.Wrapf("identity %s not found for %s.%s", address, name, tld)
+	}
+	if identity.Active {
+		return types.ErrIdentityNotRevoked.Wrapf("identity %s of %s.%s is active; unlink it before removing it", address, name, tld)
+	}
+
+	store := ctx.KVStore(k.storeKey)
+	store.Delete(types.LinkedIdentityKey(tld, name, address))
+
+	// Revoking already released the RLN commitment. Release it here too in
+	// case a record still carries one, but only if it points at this identity.
+	if identity.RlnCommitment != "" {
+		key := types.RlnCommitmentKey(identity.RlnCommitment)
+		if bz := store.Get(key); bz != nil {
+			var holder rlnCommitmentEntry
+			if err := json.Unmarshal(bz, &holder); err == nil &&
+				holder.Tld == tld && holder.Name == name && holder.Address == address {
+				store.Delete(key)
+			}
+		}
+	}
+
+	k.UpdateDomainInTree(ctx, tld, name)
 	return nil
 }
 
@@ -566,6 +618,20 @@ func (k Keeper) GetLinkedIdentityOwner(ctx sdk.Context, address string) (tld, na
 		return "", "", false
 	}
 	return entry.Tld, entry.Name, true
+}
+
+// CountLinkedIdentities returns the number of linked identity records of a
+// name, active and revoked together.
+func (k Keeper) CountLinkedIdentities(ctx sdk.Context, tld, name string) int {
+	store := ctx.KVStore(k.storeKey)
+	iterator := storetypes.KVStorePrefixIterator(store, types.LinkedIdentityPrefix(tld, name))
+	defer iterator.Close()
+
+	count := 0
+	for ; iterator.Valid(); iterator.Next() {
+		count++
+	}
+	return count
 }
 
 // GetAllLinkedIdentities returns all linked identities for a name

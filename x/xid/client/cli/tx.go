@@ -30,6 +30,7 @@ func NewTxCmd() *cobra.Command {
 		NewDeleteDNSRecordCmd(),
 		NewLinkIdentityCmd(),
 		NewUnlinkIdentityCmd(),
+		NewRemoveIdentityCmd(),
 	)
 	return txCmd
 }
@@ -87,6 +88,42 @@ func NewUnlinkIdentityCmd() *cobra.Command {
 			}
 
 			msg := &types.MsgUnlinkIdentity{
+				Owner:   clientCtx.GetFromAddress().String(),
+				Name:    args[0],
+				Tld:     args[1],
+				Address: args[2],
+			}
+
+			if err := msg.ValidateBasic(); err != nil {
+				return err
+			}
+
+			return tx.GenerateOrBroadcastTxCLI(clientCtx, cmd.Flags(), msg)
+		},
+	}
+
+	flags.AddTxFlagsToCmd(cmd)
+	return cmd
+}
+
+// NewRemoveIdentityCmd returns the command for removing a revoked linked
+// identity from a name, which frees its record slot.
+func NewRemoveIdentityCmd() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "remove-identity [name] [tld] [address]",
+		Short: "Remove a revoked linked identity from a name to free its slot (e.g., remove-identity alice epix epix1...)",
+		Long: `Remove a revoked (unlinked) identity record from a name. This frees one of the
+name's identity record slots. Unlink the identity first if it is still active.
+The address stays bound to this name: it can be linked to this name again, but
+never to another one.`,
+		Args: cobra.ExactArgs(3),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			clientCtx, err := client.GetClientTxContext(cmd)
+			if err != nil {
+				return err
+			}
+
+			msg := &types.MsgRemoveIdentity{
 				Owner:   clientCtx.GetFromAddress().String(),
 				Name:    args[0],
 				Tld:     args[1],

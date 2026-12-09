@@ -493,9 +493,11 @@ func (k Keeper) ReverseResolveByIdentity(goCtx context.Context, req *types.Query
 		return &types.QueryReverseResolveByIdentityResponse{}, nil
 	}
 
+	// The reverse index entry outlives a removed identity record, so it binds
+	// the address to the name. Only report the name while the record exists.
 	identity, identityFound := k.GetLinkedIdentityEntry(ctx, tld, name, req.Address)
 	if !identityFound {
-		return &types.QueryReverseResolveByIdentityResponse{NameRecord: &record}, nil
+		return &types.QueryReverseResolveByIdentityResponse{}, nil
 	}
 
 	return &types.QueryReverseResolveByIdentityResponse{NameRecord: &record, Identity: &identity}, nil
