@@ -135,6 +135,18 @@ func (s *MsgServerTestSuite) TestOwnerWrites_AcceptMixedCaseName() {
 	identity := types.LinkedIdentity{Address: "epix1identity", Label: "l"}
 	_, err = s.keeper.LinkIdentity(s.ctx, &types.MsgLinkIdentity{Owner: s.alice.String(), Name: "Alice", Tld: "epix", Identity: identity})
 	s.Require().NoError(err)
+
+	rln := &types.MsgSetRlnCommitment{Owner: s.alice.String(), Name: "Alice", Tld: "EPIX", Address: "epix1identity", Commitment: commitment("7")}
+	s.Require().NoError(rln.ValidateBasic())
+	_, err = s.keeper.SetRlnCommitment(s.ctx, rln)
+	s.Require().NoError(err)
+	linked, found := s.keeper.GetLinkedIdentityEntry(s.ctx, "epix", "alice", "epix1identity")
+	s.Require().True(found)
+	s.Require().Equal(commitment("7"), linked.RlnCommitment)
+	_, found = s.keeper.GetLeafIndex(s.ctx, "EPIX", "Alice")
+	s.Require().False(found, "no leaf may be created for the non-canonical spelling")
+	s.requireProvable("alice", "epix")
+
 	_, err = s.keeper.UnlinkIdentity(s.ctx, &types.MsgUnlinkIdentity{Owner: s.alice.String(), Name: "Alice", Tld: "epix", Address: "epix1identity"})
 	s.Require().NoError(err)
 

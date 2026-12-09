@@ -341,22 +341,23 @@ func (k Keeper) RemoveIdentity(goCtx context.Context, msg *types.MsgRemoveIdenti
 // commitment, which then enters the attested state digest and the roster.
 func (k Keeper) SetRlnCommitment(goCtx context.Context, msg *types.MsgSetRlnCommitment) (*types.MsgSetRlnCommitmentResponse, error) {
 	ctx := sdk.UnwrapSDKContext(goCtx)
+	name, tld := types.NormalizeName(msg.Name), types.NormalizeTLD(msg.Tld)
 
-	record, found := k.GetNameRecord(ctx, msg.Tld, msg.Name)
+	record, found := k.GetNameRecord(ctx, tld, name)
 	if !found {
-		return nil, errorsmod.Wrapf(types.ErrNameNotFound, "%s.%s not found", msg.Name, msg.Tld)
+		return nil, errorsmod.Wrapf(types.ErrNameNotFound, "%s.%s not found", name, tld)
 	}
 	if record.Owner != msg.Owner {
 		return nil, errorsmod.Wrapf(types.ErrNotOwner, "sender %s is not the owner", msg.Owner)
 	}
-	if err := k.SetRlnCommitmentEntry(ctx, msg.Tld, msg.Name, msg.Address, msg.Commitment); err != nil {
+	if err := k.SetRlnCommitmentEntry(ctx, tld, name, msg.Address, msg.Commitment); err != nil {
 		return nil, err
 	}
-	k.UpdateDomainInTree(ctx, msg.Tld, msg.Name)
+	k.UpdateDomainInTree(ctx, tld, name)
 
 	ctx.EventManager().EmitEvent(sdk.NewEvent(
 		"xid_rln_commitment_set",
-		sdk.NewAttribute("name", msg.Name+"."+msg.Tld),
+		sdk.NewAttribute("name", name+"."+tld),
 		sdk.NewAttribute("address", msg.Address),
 		sdk.NewAttribute("commitment", msg.Commitment),
 	))
