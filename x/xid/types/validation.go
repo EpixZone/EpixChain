@@ -129,12 +129,10 @@ const MaxDNSRecordType uint32 = 65535
 // ValidateStoredDNSRecordType checks a record type that names an existing
 // record, as in a delete. It does not require a supported type, so a record
 // of a type that is no longer (or was never) in the supported set can still
-// be deleted. It does require the type to fit the record key: a larger value
-// would be cut to 16 bits and name the record of another type.
+// be deleted. That includes type 0, which the precompile of v0.7.5 stored
+// without a check. It does require the type to fit the record key: a larger
+// value would be cut to 16 bits and name the record of another type.
 func ValidateStoredDNSRecordType(rt uint32) error {
-	if rt == 0 {
-		return ErrInvalidDNSRecord.Wrap("record type cannot be 0")
-	}
 	if rt > MaxDNSRecordType {
 		return ErrInvalidDNSRecord.Wrapf("record type %d is above the maximum of %d", rt, MaxDNSRecordType)
 	}

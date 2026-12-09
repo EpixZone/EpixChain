@@ -16,6 +16,7 @@ import (
 
 	"github.com/cosmos/evm/precompiles/xid"
 	evmtypes "github.com/cosmos/evm/x/vm/types"
+	xidmodule "github.com/cosmos/evm/x/xid"
 	"github.com/cosmos/evm/x/xid/keeper"
 	"github.com/cosmos/evm/x/xid/types"
 
@@ -188,8 +189,42 @@ func (s *TxTestSuite) TestDeleteDNSRecord_RequiresExistingRecord() {
 	s.Require().ErrorContains(err, "not found")
 	s.Require().Len(s.stateDB.logs, setupLogs, "no DNSRecordDeleted log for a missing record")
 
+	// Type 0 is not refused as such: there is just no such record.
 	err = s.call(xid.DeleteDNSRecordMethod, "alice", "epix", uint16(0))
-	s.Require().ErrorIs(err, types.ErrInvalidDNSRecord)
+	s.Require().ErrorContains(err, "record type 0 not found")
+	s.Require().Len(s.stateDB.logs, setupLogs)
+}
+
+// The precompile of v0.7.5 stored a DNS record of type 0 and an identity
+// with an empty address without a check. The owner must still be able to
+// delete, unlink and remove such records.
+func (s *TxTestSuite) TestRecordsOfTheOldPrecompile_CanBeRemoved() {
+	// Write the records the way v0.7.5 stored them. The import path does not
+	// validate the identity fields.
+	s.keeper.SetDNSRecordEntry(s.ctx, "epix", "alice", types.DNSRecord{RecordType: 0, Value: "x"})
+	s.Require().NoError(s.keeper.ImportLinkedIdentityEntry(s.ctx, "epix", "alice", types.LinkedIdentity{Address: "", Active: true}))
+	s.keeper.UpdateDomainInTree(s.ctx, "epix", "alice")
+	s.Require().Len(s.keeper.GetAllDNSRecords(s.ctx, "epix", "alice"), 1)
+	s.Require().Equal(1, s.keeper.CountLinkedIdentities(s.ctx, "epix", "alice"))
+
+	s.Require().NoError(s.call(xid.DeleteDNSRecordMethod, "alice", "epix", uint16(0)))
+	s.Require().Empty(s.keeper.GetAllDNSRecords(s.ctx, "epix", "alice"))
+
+	s.Require().NoError(s.call(xid.UnlinkIdentityMethod, "alice", "epix", ""))
+	identity, found := s.keeper.GetLinkedIdentityEntry(s.ctx, "epix", "alice", "")
+	s.Require().True(found)
+	s.Require().False(identity.Active)
+
+	s.Require().NoError(s.call(xid.RemoveIdentityMethod, "alice", "epix", ""))
+	s.Require().Zero(s.keeper.CountLinkedIdentities(s.ctx, "epix", "alice"))
+	s.requireProofFolds("alice")
+
+	// Linking an empty address is still refused.
+	err := s.call(xid.LinkIdentityMethod, "alice", "epix", "", "label", "")
+	s.Require().ErrorIs(err, types.ErrInvalidIdentity)
+
+	// The state without the records exports as a valid genesis.
+	s.Require().NoError(xidmodule.ExportGenesis(s.ctx, s.keeper).Validate())
 }
 
 func (s *TxTestSuite) TestTransferName_RejectsZeroAddressAndSelf() {
@@ -281,8 +316,9 @@ func (s *TxTestSuite) TestUnlinkIdentity_RejectsAlreadyUnlinked() {
 	again, _ := s.keeper.GetLinkedIdentityEntry(s.ctx, "epix", "alice", "epix1identity")
 	s.Require().Equal(first.RevokedAt, again.RevokedAt, "a second unlink must not rewrite RevokedAt")
 
+	// An empty address is not refused as such: there is just no such record.
 	err = s.call(xid.UnlinkIdentityMethod, "alice", "epix", "")
-	s.Require().ErrorIs(err, types.ErrInvalidIdentity)
+	s.Require().ErrorContains(err, "not found")
 }
 
 func (s *TxTestSuite) TestAttestStateDigest_RejectsMalformedInput() {

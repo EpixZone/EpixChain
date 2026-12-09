@@ -125,8 +125,9 @@ func (s *TxTestSuite) TestRemoveIdentity() {
 	err = s.call(xid.RemoveIdentityMethod, "alice", "epix", "epix1missing")
 	s.Require().ErrorIs(err, types.ErrIdentityNotFound)
 
+	// An empty address is not refused as such: there is just no such record.
 	err = s.call(xid.RemoveIdentityMethod, "alice", "epix", "")
-	s.Require().ErrorIs(err, types.ErrInvalidIdentity)
+	s.Require().ErrorIs(err, types.ErrIdentityNotFound)
 
 	s.Require().NoError(s.call(xid.UnlinkIdentityMethod, "alice", "epix", "epix1phone"))
 

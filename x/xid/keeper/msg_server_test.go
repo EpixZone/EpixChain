@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/suite"
 
+	"github.com/cosmos/evm/x/xid"
 	"github.com/cosmos/evm/x/xid/keeper"
 	"github.com/cosmos/evm/x/xid/types"
 
@@ -182,7 +183,7 @@ func (s *MsgServerTestSuite) TestDeleteDNSRecord_RefusesTypeAbove16Bits() {
 	_, err := s.keeper.SetDNSRecord(s.ctx, &types.MsgSetDNSRecord{Owner: s.alice.String(), Name: "first", Tld: "epix", Record: record})
 	s.Require().NoError(err)
 
-	for _, recordType := range []uint32{65536 + types.DNSRecordTypeA, 0} {
+	for _, recordType := range []uint32{65536 + types.DNSRecordTypeA, 65536} {
 		msg := &types.MsgDeleteDNSRecord{Owner: s.alice.String(), Name: "first", Tld: "epix", RecordType: recordType}
 		s.Require().ErrorIs(msg.ValidateBasic(), types.ErrInvalidDNSRecord, "type %d", recordType)
 		// The handler refuses it too, for callers that skip ValidateBasic.
@@ -205,4 +206,52 @@ func (s *MsgServerTestSuite) TestDeleteDNSRecord_RefusesTypeAbove16Bits() {
 	_, err = s.keeper.DeleteDNSRecord(s.ctx, msg)
 	s.Require().NoError(err)
 	s.Require().Empty(s.keeper.GetAllDNSRecords(s.ctx, "epix", "first"))
+}
+
+// The precompile of v0.7.5 stored a DNS record of type 0 and an identity
+// with an empty address without a check. The owner must still be able to
+// delete, unlink and remove such records with the Cosmos messages.
+func (s *MsgServerTestSuite) TestRecordsOfTheOldPrecompile_CanBeRemoved() {
+	// Write the records the way v0.7.5 stored them. The import path does not
+	// validate the identity fields.
+	s.keeper.SetDNSRecordEntry(s.ctx, "epix", "first", types.DNSRecord{RecordType: 0, Value: "x"})
+	s.Require().NoError(s.keeper.ImportLinkedIdentityEntry(s.ctx, "epix", "first", types.LinkedIdentity{Address: "", Active: true}))
+	s.keeper.UpdateDomainInTree(s.ctx, "epix", "first")
+	s.Require().Len(s.keeper.GetAllDNSRecords(s.ctx, "epix", "first"), 1)
+	s.Require().Equal(1, s.keeper.CountLinkedIdentities(s.ctx, "epix", "first"))
+
+	deleteMsg := &types.MsgDeleteDNSRecord{Owner: s.alice.String(), Name: "first", Tld: "epix", RecordType: 0}
+	s.Require().NoError(deleteMsg.ValidateBasic())
+	_, err := s.keeper.DeleteDNSRecord(s.ctx, deleteMsg)
+	s.Require().NoError(err)
+	s.Require().Empty(s.keeper.GetAllDNSRecords(s.ctx, "epix", "first"))
+	// With the record gone the same message reports that there is none.
+	_, err = s.keeper.DeleteDNSRecord(s.ctx, deleteMsg)
+	s.Require().ErrorIs(err, types.ErrDNSRecordNotFound)
+
+	unlinkMsg := &types.MsgUnlinkIdentity{Owner: s.alice.String(), Name: "first", Tld: "epix", Address: ""}
+	s.Require().NoError(unlinkMsg.ValidateBasic())
+	_, err = s.keeper.UnlinkIdentity(s.ctx, unlinkMsg)
+	s.Require().NoError(err)
+	identity, found := s.keeper.GetLinkedIdentityEntry(s.ctx, "epix", "first", "")
+	s.Require().True(found)
+	s.Require().False(identity.Active)
+
+	removeMsg := &types.MsgRemoveIdentity{Owner: s.alice.String(), Name: "first", Tld: "epix", Address: ""}
+	s.Require().NoError(removeMsg.ValidateBasic())
+	_, err = s.keeper.RemoveIdentity(s.ctx, removeMsg)
+	s.Require().NoError(err)
+	s.Require().Zero(s.keeper.CountLinkedIdentities(s.ctx, "epix", "first"))
+	_, err = s.keeper.RemoveIdentity(s.ctx, removeMsg)
+	s.Require().ErrorIs(err, types.ErrIdentityNotFound)
+	s.requireProvable("first", "epix")
+
+	// Linking an empty address and setting a record of type 0 are still refused.
+	linkMsg := &types.MsgLinkIdentity{Owner: s.alice.String(), Name: "first", Tld: "epix", Identity: types.LinkedIdentity{Address: "", Label: "label"}}
+	s.Require().ErrorIs(linkMsg.ValidateBasic(), types.ErrInvalidIdentity)
+	setMsg := &types.MsgSetDNSRecord{Owner: s.alice.String(), Name: "first", Tld: "epix", Record: types.DNSRecord{RecordType: 0, Value: "x", Ttl: 300}}
+	s.Require().ErrorIs(setMsg.ValidateBasic(), types.ErrInvalidDNSRecord)
+
+	// The state without the records exports as a valid genesis.
+	s.Require().NoError(xid.ExportGenesis(s.ctx, s.keeper).Validate())
 }

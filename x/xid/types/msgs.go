@@ -278,7 +278,10 @@ func (msg *MsgUnlinkIdentity) GetSigners() []sdk.AccAddress {
 	return []sdk.AccAddress{signer}
 }
 
-// ValidateBasic performs stateless validation for MsgUnlinkIdentity.
+// ValidateBasic performs stateless validation for MsgUnlinkIdentity. An
+// empty address is not refused here: the precompile of v0.7.5 could link one,
+// and such a record must stay unlinkable. Without a record the handler
+// answers that the identity was not found.
 func (msg *MsgUnlinkIdentity) ValidateBasic() error {
 	if _, err := sdk.AccAddressFromBech32(msg.Owner); err != nil {
 		return err
@@ -286,13 +289,7 @@ func (msg *MsgUnlinkIdentity) ValidateBasic() error {
 	if err := ValidateName(msg.Name); err != nil {
 		return err
 	}
-	if err := ValidateTLD(msg.Tld); err != nil {
-		return err
-	}
-	if msg.Address == "" {
-		return ErrInvalidIdentity.Wrap("identity address cannot be empty")
-	}
-	return nil
+	return ValidateTLD(msg.Tld)
 }
 
 // GetSigners returns the expected signers for MsgRemoveIdentity.
@@ -302,8 +299,8 @@ func (msg *MsgRemoveIdentity) GetSigners() []sdk.AccAddress {
 }
 
 // ValidateBasic performs stateless validation for MsgRemoveIdentity. The
-// address length is not limited here, so a record linked before the limit
-// existed can still be removed.
+// address is not checked here, neither its length nor that it is set, so a
+// record linked before those rules existed can still be removed.
 func (msg *MsgRemoveIdentity) ValidateBasic() error {
 	if _, err := sdk.AccAddressFromBech32(msg.Owner); err != nil {
 		return err
@@ -311,11 +308,5 @@ func (msg *MsgRemoveIdentity) ValidateBasic() error {
 	if err := ValidateName(msg.Name); err != nil {
 		return err
 	}
-	if err := ValidateTLD(msg.Tld); err != nil {
-		return err
-	}
-	if msg.Address == "" {
-		return ErrInvalidIdentity.Wrap("identity address cannot be empty")
-	}
-	return nil
+	return ValidateTLD(msg.Tld)
 }

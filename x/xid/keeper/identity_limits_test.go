@@ -198,8 +198,9 @@ func (s *IdentityLimitsTestSuite) TestRemove_OnlyRevokedRecords() {
 	s.Require().ErrorContains(err, "identity is not revoked")
 	s.Require().True(s.hasIdentity("epix1phone"))
 
+	// An empty address is not refused as such: there is just no such record.
 	err = s.remove(s.alice, "alice", "epix", "")
-	s.Require().ErrorIs(err, types.ErrInvalidIdentity)
+	s.Require().ErrorIs(err, types.ErrIdentityNotFound)
 
 	err = s.remove(s.alice, "nobody", "epix", "epix1phone")
 	s.Require().ErrorIs(err, types.ErrNameNotFound)
