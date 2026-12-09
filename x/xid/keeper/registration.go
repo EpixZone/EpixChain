@@ -135,8 +135,20 @@ func (k Keeper) RegisterNameRecord(ctx sdk.Context, ownerAddr sdk.AccAddress, tl
 	return nil
 }
 
-// TransferNameRecord transfers ownership of a name to a new address
-func (k Keeper) TransferNameRecord(ctx sdk.Context, currentOwner, newOwner sdk.AccAddress, tld, name string) error {
+// TransferNameRecord transfers ownership of a name to a new address.
+//
+// The name's active linked identities are revoked on the way. They are keys
+// of the previous owner, and an active identity may sign content as the name
+// and holds a place in the RLN roster: without this they kept doing so for a
+// name their owner had given away, and only the new owner could unlink them.
+// Each one is revoked exactly as an unlink does it (the record stays, marked
+// revoked at this height, and its RLN commitment is released), and the
+// content root is stored again. The addresses stay bound to the name. The
+// profile and DNS records are not touched: they travel with the name.
+//
+// It returns the addresses of the identities it revoked. The caller updates
+// the name's leaf afterwards, as for every other write.
+func (k Keeper) TransferNameRecord(ctx sdk.Context, currentOwner, newOwner sdk.AccAddress, tld, name string) ([]string, error) {
 	// Normalize
 	name = types.NormalizeName(name)
 	tld = types.NormalizeTLD(tld)
@@ -146,18 +158,25 @@ func (k Keeper) TransferNameRecord(ctx sdk.Context, currentOwner, newOwner sdk.A
 	// bytes spell, an account that never agreed to hold the name. The sender
 	// is not checked, so a name already held by a longer address can leave it.
 	if err := types.ValidateOwnerAddress(newOwner); err != nil {
-		return err
+		return nil, err
 	}
 
 	// Get the name record
 	record, found := k.GetNameRecord(ctx, tld, name)
 	if !found {
-		return errorsmod.Wrapf(types.ErrNameNotFound, "%s.%s not found", name, tld)
+		return nil, errorsmod.Wrapf(types.ErrNameNotFound, "%s.%s not found", name, tld)
 	}
 
 	// Verify ownership
 	if record.Owner != currentOwner.String() {
-		return errorsmod.Wrapf(types.ErrNotOwner, "sender %s is not the owner of %s.%s", currentOwner, name, tld)
+		return nil, errorsmod.Wrapf(types.ErrNotOwner, "sender %s is not the owner of %s.%s", currentOwner, name, tld)
+	}
+
+	// Revoke the previous owner's active identities
+	revoked := k.revokeActiveLinkedIdentities(ctx, tld, name)
+	var newContentRoot string
+	if len(revoked) > 0 {
+		newContentRoot = k.RecomputeAndStoreContentRoot(ctx, tld, name)
 	}
 
 	// Update owner index
@@ -195,11 +214,30 @@ func (k Keeper) TransferNameRecord(ctx sdk.Context, currentOwner, newOwner sdk.A
 		),
 	})
 
+	// The same events an unlink of each identity emits
+	if len(revoked) > 0 {
+		events := make(sdk.Events, 0, len(revoked)+1)
+		for _, address := range revoked {
+			events = append(events, sdk.NewEvent(
+				"xid_identity_unlinked",
+				sdk.NewAttribute("name", name+"."+tld),
+				sdk.NewAttribute("address", address),
+			))
+		}
+		events = append(events, sdk.NewEvent(
+			"xid_content_root_updated",
+			sdk.NewAttribute("name", name+"."+tld),
+			sdk.NewAttribute("root", newContentRoot),
+		))
+		ctx.EventManager().EmitEvents(events)
+	}
+
 	k.Logger(ctx).Info("name transferred",
 		"name", name+"."+tld,
 		"from", currentOwner.String(),
 		"to", newOwner.String(),
+		"revoked_identities", len(revoked),
 	)
 
-	return nil
+	return revoked, nil
 }

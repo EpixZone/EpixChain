@@ -48,7 +48,7 @@ func (k Keeper) TransferName(goCtx context.Context, msg *types.MsgTransferName) 
 		return nil, err
 	}
 
-	if err := k.TransferNameRecord(ctx, currentOwner, newOwner, tld, name); err != nil {
+	if _, err := k.TransferNameRecord(ctx, currentOwner, newOwner, tld, name); err != nil {
 		return nil, err
 	}
 

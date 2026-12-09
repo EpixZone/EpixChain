@@ -103,7 +103,8 @@ func (p Precompile) TransferName(
 		return nil, err
 	}
 
-	if err := p.xidKeeper.TransferNameRecord(ctx, callerAddr, newOwner, tld, name); err != nil {
+	revokedIdentities, err := p.xidKeeper.TransferNameRecord(ctx, callerAddr, newOwner, tld, name)
+	if err != nil {
 		return nil, err
 	}
 
@@ -112,6 +113,21 @@ func (p Precompile) TransferName(
 	// Emit EVM event
 	if err := p.EmitNameTransferred(ctx, stateDB, caller, newOwnerAddr, name, tld); err != nil {
 		return nil, err
+	}
+
+	// The transfer revoked the previous owner's active identities. Report
+	// each one as unlinkIdentity does, so a client that follows the logs sees
+	// the same result as one that reads the state.
+	for _, identityAddress := range revokedIdentities {
+		if err := p.EmitIdentityUnlinked(ctx, stateDB, name, tld, identityAddress); err != nil {
+			return nil, err
+		}
+	}
+	if len(revokedIdentities) > 0 {
+		contentRoot, _ := p.xidKeeper.GetContentRoot(ctx, tld, name)
+		if err := p.EmitContentRootUpdated(ctx, stateDB, name, tld, contentRoot.Root); err != nil {
+			return nil, err
+		}
 	}
 
 	return method.Outputs.Pack(true)

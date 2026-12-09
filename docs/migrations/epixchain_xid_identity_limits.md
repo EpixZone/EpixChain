@@ -49,6 +49,29 @@ remove revoked ones.
   matched to the name through the chain, since the record with its revocation
   height is gone.
 
+### Transfers
+
+- Transferring a name revokes its active linked identities. They are keys of
+  the previous owner, and an active identity may sign content as the name and
+  holds a place in the RLN roster.
+- Each one is revoked as an unlink does it: the record stays, marked revoked
+  at the transfer height, so content signed before the transfer still
+  verifies, and its RLN commitment is released. The content root is stored
+  again (it is empty when no active identity is left).
+- The transfer emits `xid_identity_unlinked` for each revoked identity and
+  `xid_content_root_updated`. The precompile's `transferName` logs
+  `IdentityUnlinked` for each one and `ContentRootUpdated`, after
+  `NameTransferred`.
+- The addresses stay bound to the transferred name. The previous owner cannot
+  link them to another name. The new owner can link one again or remove the
+  revoked records.
+- The profile and DNS records are not changed. They travel with the name.
+- A transfer of a name with 32 active identities reads and writes all 32
+  records. Through the precompile that is about 320,000 gas of store work
+  with ordinary addresses and labels (about 490,000 with every address and
+  label at its maximum length), against about 50,000 for a name without
+  identities.
+
 ## Upgrade
 
 - Consensus-breaking: a new message type, a new precompile method, and new

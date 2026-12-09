@@ -634,6 +634,36 @@ func (k Keeper) revokeLinkedIdentityAt(ctx sdk.Context, key []byte, identity typ
 	store.Set(key, updated)
 }
 
+// revokeActiveLinkedIdentities revokes every active linked identity of a
+// name, as RevokeLinkedIdentityEntry does for one address, and returns the
+// addresses it revoked in store order. It works on the stored records, so it
+// does not depend on a record's address leading back to its key.
+func (k Keeper) revokeActiveLinkedIdentities(ctx sdk.Context, tld, name string) []string {
+	store := ctx.KVStore(k.storeKey)
+	iterator := storetypes.KVStorePrefixIterator(store, types.LinkedIdentityPrefix(tld, name))
+
+	type activeRecord struct {
+		key      []byte
+		identity types.LinkedIdentity
+	}
+	var active []activeRecord
+	for ; iterator.Valid(); iterator.Next() {
+		var identity types.LinkedIdentity
+		if err := json.Unmarshal(iterator.Value(), &identity); err != nil || !identity.Active {
+			continue
+		}
+		active = append(active, activeRecord{key: iterator.Key(), identity: identity})
+	}
+	iterator.Close()
+
+	addresses := make([]string, 0, len(active))
+	for _, record := range active {
+		k.revokeLinkedIdentityAt(ctx, record.key, record.identity)
+		addresses = append(addresses, record.identity.Address)
+	}
+	return addresses
+}
+
 // RemoveLinkedIdentityEntry deletes a revoked linked identity record from a
 // name, which frees its slot under MaxLinkedIdentitiesPerName. Only revoked
 // records can be removed: unlink (revoke) an active identity first.
