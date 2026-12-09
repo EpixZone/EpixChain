@@ -5,8 +5,9 @@ import (
 	"testing"
 	"time"
 
-	cmtproto "github.com/cometbft/cometbft/proto/tendermint/types"
 	"github.com/stretchr/testify/require"
+
+	cmtproto "github.com/cometbft/cometbft/proto/tendermint/types"
 
 	"github.com/cosmos/evm/x/vrf"
 	"github.com/cosmos/evm/x/vrf/keeper"
@@ -178,7 +179,7 @@ func exportAtHeight(t *testing.T, lastHeight int64) *types.GenesisState {
 	for h := lastHeight - 300; h <= lastHeight; h++ {
 		blockCtx := ctx.
 			WithBlockHeader(cmtproto.Header{Height: h, Time: time.Unix(h, 0)}).
-			WithHeaderHash([]byte{byte(h), byte(h >> 8), byte(h >> 16)})
+			WithHeaderHash([]byte{byte(h), byte(h >> 8), byte(h >> 16)}) //nolint:gosec // G115: the low bytes are what is wanted
 		require.NoError(t, k.EndBlock(blockCtx))
 	}
 	exported := vrf.ExportGenesis(ctx, k)

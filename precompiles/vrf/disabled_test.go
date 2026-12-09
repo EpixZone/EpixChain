@@ -5,8 +5,9 @@ import (
 	"testing"
 	"time"
 
-	cmtproto "github.com/cometbft/cometbft/proto/tendermint/types"
 	"github.com/stretchr/testify/require"
+
+	cmtproto "github.com/cometbft/cometbft/proto/tendermint/types"
 
 	"github.com/cosmos/evm/x/vrf/types"
 
@@ -20,7 +21,7 @@ import (
 // from the height.
 func blockCtx(base sdk.Context, height int64) sdk.Context {
 	hash := make([]byte, 32)
-	hash[0], hash[1], hash[2] = byte(height), byte(height>>8), byte(height>>16)
+	hash[0], hash[1], hash[2] = byte(height), byte(height>>8), byte(height>>16) //nolint:gosec // G115: the low bytes are what is wanted
 	return base.
 		WithBlockHeader(cmtproto.Header{Height: height, ProposerAddress: make([]byte, 20), Time: time.Unix(1_700_000_000+height, 0)}).
 		WithHeaderHash(hash)

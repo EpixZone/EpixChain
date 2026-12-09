@@ -33,7 +33,7 @@ var decoders = map[string]func([]byte) error{
 
 // wrap puts bz into a length-delimited field with the given one-byte tag.
 func wrap(tag byte, bz []byte) []byte {
-	return append([]byte{tag, byte(len(bz))}, bz...)
+	return append([]byte{tag, byte(len(bz))}, bz...) //nolint:gosec // G115: test payloads are under 128 bytes
 }
 
 func TestUnmarshalRejectsOverflowingLengths(t *testing.T) {
@@ -66,8 +66,8 @@ func TestUnmarshalRejectsOverflowingLengths(t *testing.T) {
 }
 
 // validEncodings returns well-formed messages to start mutating from.
-func validEncodings(t testing.TB) [][]byte {
-	t.Helper()
+func validEncodings(tb testing.TB) [][]byte {
+	tb.Helper()
 	beacon := types.RandomBeacon{
 		Height:    1234567,
 		Beacon:    strings.Repeat("ab", 32),
@@ -89,7 +89,7 @@ func validEncodings(t testing.TB) [][]byte {
 		&types.MsgUpdateParams{Authority: "epix1authority", Params: params},
 	} {
 		bz, err := m.Marshal()
-		require.NoError(t, err)
+		require.NoError(tb, err)
 		out = append(out, bz)
 	}
 	return out
@@ -115,7 +115,7 @@ func TestUnmarshalMutatedInputNeverPanics(t *testing.T) {
 		}
 	}
 
-	rng := rand.New(rand.NewSource(1)) //nolint:gosec // G404: fixed seed keeps the test repeatable
+	rng := rand.New(rand.NewSource(1))
 	for _, seed := range seeds {
 		for cut := 0; cut <= len(seed); cut++ {
 			tryAll(seed[:cut])
@@ -127,7 +127,7 @@ func TestUnmarshalMutatedInputNeverPanics(t *testing.T) {
 				if rng.Intn(2) == 0 {
 					mutated[pos] = special[rng.Intn(len(special))]
 				} else {
-					mutated[pos] = byte(rng.Intn(256))
+					mutated[pos] = byte(rng.Intn(256)) //nolint:gosec // G115: Intn(256) fits a byte
 				}
 			}
 			// Sometimes splice an overflowing length into the message.

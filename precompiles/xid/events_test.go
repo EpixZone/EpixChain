@@ -67,7 +67,8 @@ func (s *TxTestSuite) TestWrites_EmitTheCosmosEventsOfTheMsgServer() {
 		want   []string
 	}{
 		{
-			xid.RegisterMethod, []interface{}{"second", "epix"},
+			xid.RegisterMethod,
+			[]interface{}{"second", "epix"},
 			func(k types.MsgServer, ctx sdk.Context) error {
 				_, err := k.RegisterName(ctx, &types.MsgRegisterName{Owner: owner, Name: "second", Tld: "epix"})
 				return err
@@ -75,7 +76,8 @@ func (s *TxTestSuite) TestWrites_EmitTheCosmosEventsOfTheMsgServer() {
 			[]string{"xid_name_registered"},
 		},
 		{
-			xid.UpdateProfileMethod, []interface{}{"alice", "epix", "avatar", "bio"},
+			xid.UpdateProfileMethod,
+			[]interface{}{"alice", "epix", "avatar", "bio"},
 			func(k types.MsgServer, ctx sdk.Context) error {
 				_, err := k.UpdateProfile(ctx, &types.MsgUpdateProfile{Owner: owner, Name: "alice", Tld: "epix", Profile: types.Profile{Avatar: "avatar", Bio: "bio"}})
 				return err
@@ -83,7 +85,8 @@ func (s *TxTestSuite) TestWrites_EmitTheCosmosEventsOfTheMsgServer() {
 			[]string{"xid_profile_updated"},
 		},
 		{
-			xid.SetDNSRecordMethod, []interface{}{"alice", "epix", uint16(types.DNSRecordTypeA), "1.2.3.4", uint32(300)},
+			xid.SetDNSRecordMethod,
+			[]interface{}{"alice", "epix", uint16(types.DNSRecordTypeA), "1.2.3.4", uint32(300)},
 			func(k types.MsgServer, ctx sdk.Context) error {
 				_, err := k.SetDNSRecord(ctx, &types.MsgSetDNSRecord{Owner: owner, Name: "alice", Tld: "epix", Record: types.DNSRecord{RecordType: types.DNSRecordTypeA, Value: "1.2.3.4", Ttl: 300}})
 				return err
@@ -91,7 +94,8 @@ func (s *TxTestSuite) TestWrites_EmitTheCosmosEventsOfTheMsgServer() {
 			[]string{"xid_dns_record_set"},
 		},
 		{
-			xid.DeleteDNSRecordMethod, []interface{}{"alice", "epix", uint16(types.DNSRecordTypeA)},
+			xid.DeleteDNSRecordMethod,
+			[]interface{}{"alice", "epix", uint16(types.DNSRecordTypeA)},
 			func(k types.MsgServer, ctx sdk.Context) error {
 				_, err := k.DeleteDNSRecord(ctx, &types.MsgDeleteDNSRecord{Owner: owner, Name: "alice", Tld: "epix", RecordType: types.DNSRecordTypeA})
 				return err
@@ -99,7 +103,8 @@ func (s *TxTestSuite) TestWrites_EmitTheCosmosEventsOfTheMsgServer() {
 			[]string{"xid_dns_record_deleted"},
 		},
 		{
-			xid.LinkIdentityMethod, []interface{}{"alice", "epix", "epix1identity", "label", ""},
+			xid.LinkIdentityMethod,
+			[]interface{}{"alice", "epix", "epix1identity", "label", ""},
 			func(k types.MsgServer, ctx sdk.Context) error {
 				_, err := k.LinkIdentity(ctx, &types.MsgLinkIdentity{Owner: owner, Name: "alice", Tld: "epix", Identity: types.LinkedIdentity{Address: "epix1identity", Label: "label"}})
 				return err
@@ -107,7 +112,8 @@ func (s *TxTestSuite) TestWrites_EmitTheCosmosEventsOfTheMsgServer() {
 			[]string{"xid_identity_linked", "xid_content_root_updated"},
 		},
 		{
-			xid.UnlinkIdentityMethod, []interface{}{"alice", "epix", "epix1identity"},
+			xid.UnlinkIdentityMethod,
+			[]interface{}{"alice", "epix", "epix1identity"},
 			func(k types.MsgServer, ctx sdk.Context) error {
 				_, err := k.UnlinkIdentity(ctx, &types.MsgUnlinkIdentity{Owner: owner, Name: "alice", Tld: "epix", Address: "epix1identity"})
 				return err
@@ -115,7 +121,8 @@ func (s *TxTestSuite) TestWrites_EmitTheCosmosEventsOfTheMsgServer() {
 			[]string{"xid_identity_unlinked", "xid_content_root_updated"},
 		},
 		{
-			xid.RemoveIdentityMethod, []interface{}{"alice", "epix", "epix1identity"},
+			xid.RemoveIdentityMethod,
+			[]interface{}{"alice", "epix", "epix1identity"},
 			func(k types.MsgServer, ctx sdk.Context) error {
 				_, err := k.RemoveIdentity(ctx, &types.MsgRemoveIdentity{Owner: owner, Name: "alice", Tld: "epix", Address: "epix1identity"})
 				return err
@@ -123,7 +130,8 @@ func (s *TxTestSuite) TestWrites_EmitTheCosmosEventsOfTheMsgServer() {
 			[]string{"xid_identity_removed"},
 		},
 		{
-			xid.LinkIdentityMethod, []interface{}{"alice", "epix", "epix1rln", "label", rln},
+			xid.LinkIdentityMethod,
+			[]interface{}{"alice", "epix", "epix1rln", "label", rln},
 			func(k types.MsgServer, ctx sdk.Context) error {
 				_, err := k.LinkIdentity(ctx, &types.MsgLinkIdentity{Owner: owner, Name: "alice", Tld: "epix", Identity: types.LinkedIdentity{Address: "epix1rln", Label: "label", RlnCommitment: rln}})
 				return err
@@ -131,7 +139,8 @@ func (s *TxTestSuite) TestWrites_EmitTheCosmosEventsOfTheMsgServer() {
 			[]string{"xid_identity_linked", "xid_rln_commitment_set"},
 		},
 		{
-			xid.LinkIdentityMethod, []interface{}{"alice", "epix", "epix1rln", "renamed", ""},
+			xid.LinkIdentityMethod,
+			[]interface{}{"alice", "epix", "epix1rln", "renamed", ""},
 			func(k types.MsgServer, ctx sdk.Context) error {
 				_, err := k.LinkIdentity(ctx, &types.MsgLinkIdentity{Owner: owner, Name: "alice", Tld: "epix", Identity: types.LinkedIdentity{Address: "epix1rln", Label: "renamed"}})
 				return err
@@ -139,7 +148,8 @@ func (s *TxTestSuite) TestWrites_EmitTheCosmosEventsOfTheMsgServer() {
 			[]string{"xid_identity_linked", "xid_rln_commitment_set"},
 		},
 		{
-			xid.LinkIdentityMethod, []interface{}{"alice", "epix", "epix1rln", "renamed", rln},
+			xid.LinkIdentityMethod,
+			[]interface{}{"alice", "epix", "epix1rln", "renamed", rln},
 			func(k types.MsgServer, ctx sdk.Context) error {
 				_, err := k.LinkIdentity(ctx, &types.MsgLinkIdentity{Owner: owner, Name: "alice", Tld: "epix", Identity: types.LinkedIdentity{Address: "epix1rln", Label: "renamed", RlnCommitment: rln}})
 				return err
@@ -147,7 +157,8 @@ func (s *TxTestSuite) TestWrites_EmitTheCosmosEventsOfTheMsgServer() {
 			[]string{"xid_identity_linked", "xid_rln_commitment_set"},
 		},
 		{
-			xid.UnlinkIdentityMethod, []interface{}{"alice", "epix", "epix1rln"},
+			xid.UnlinkIdentityMethod,
+			[]interface{}{"alice", "epix", "epix1rln"},
 			func(k types.MsgServer, ctx sdk.Context) error {
 				_, err := k.UnlinkIdentity(ctx, &types.MsgUnlinkIdentity{Owner: owner, Name: "alice", Tld: "epix", Address: "epix1rln"})
 				return err
@@ -155,7 +166,8 @@ func (s *TxTestSuite) TestWrites_EmitTheCosmosEventsOfTheMsgServer() {
 			[]string{"xid_identity_unlinked", "xid_rln_commitment_set"},
 		},
 		{
-			xid.SetPrimaryNameMethod, []interface{}{"second", "epix"},
+			xid.SetPrimaryNameMethod,
+			[]interface{}{"second", "epix"},
 			func(k types.MsgServer, ctx sdk.Context) error {
 				_, err := k.SetPrimaryName(ctx, &types.MsgSetPrimaryName{Owner: owner, Name: "second", Tld: "epix"})
 				return err
@@ -163,7 +175,8 @@ func (s *TxTestSuite) TestWrites_EmitTheCosmosEventsOfTheMsgServer() {
 			[]string{"xid_primary_name_set"},
 		},
 		{
-			xid.TransferNameMethod, []interface{}{"second", "epix", other},
+			xid.TransferNameMethod,
+			[]interface{}{"second", "epix", other},
 			func(k types.MsgServer, ctx sdk.Context) error {
 				_, err := k.TransferName(ctx, &types.MsgTransferName{Owner: owner, NewOwner: sdk.AccAddress(other.Bytes()).String(), Name: "second", Tld: "epix"})
 				return err

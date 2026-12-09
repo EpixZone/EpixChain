@@ -72,7 +72,7 @@ func (s *KeeperTestSuite) TestEndBlock_BacklogPrunedOverSeveralBlocks() {
 	// store ends up holding exactly the lookback window.
 	height := int64(backlog + 1)
 	blocks := 1
-	for s.countBeacons() > int(lookback)+1 { //nolint:gosec // G115
+	for s.countBeacons() > int(lookback)+1 {
 		before := s.countBeacons()
 		height++
 		blocks++
@@ -82,7 +82,7 @@ func (s *KeeperTestSuite) TestEndBlock_BacklogPrunedOverSeveralBlocks() {
 	}
 	s.Require().Equal(3, blocks)
 
-	oldest := uint64(height) - lookback //nolint:gosec // G115
+	oldest := uint64(height) - lookback
 	_, found = s.keeper.GetBeaconByHeight(s.ctx, oldest-1)
 	s.Require().False(found)
 	_, found = s.keeper.GetBeaconByHeight(s.ctx, oldest)
@@ -92,6 +92,6 @@ func (s *KeeperTestSuite) TestEndBlock_BacklogPrunedOverSeveralBlocks() {
 	for i := 0; i < 5; i++ {
 		height++
 		s.endBlockAt(height)
-		s.Require().Equal(int(lookback)+1, s.countBeacons()) //nolint:gosec // G115
+		s.Require().Equal(int(lookback)+1, s.countBeacons())
 	}
 }

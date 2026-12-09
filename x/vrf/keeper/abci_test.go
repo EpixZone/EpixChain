@@ -275,7 +275,7 @@ func (s *KeeperTestSuite) TestEndBlock_FormulaWithEmptyDataHash() {
 			strconv.FormatInt(blockTime.Unix(), 10)
 		want := sha256.Sum256([]byte(input))
 
-		beacon, found := s.keeper.GetBeaconByHeight(ctx, uint64(h)) //nolint:gosec // G115
+		beacon, found := s.keeper.GetBeaconByHeight(ctx, uint64(h))
 		s.Require().True(found)
 		s.Require().Equal(hex.EncodeToString(want[:]), beacon.Beacon, "height %d", h)
 		prev = beacon.Beacon

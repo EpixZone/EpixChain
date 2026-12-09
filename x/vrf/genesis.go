@@ -28,7 +28,7 @@ func InitGenesis(ctx sdk.Context, k keeper.Keeper, genState *types.GenesisState)
 	// initial_height otherwise.
 	startHeight := uint64(1)
 	if h := ctx.BlockHeight(); h > 1 {
-		startHeight = uint64(h) //nolint:gosec // G115
+		startHeight = uint64(h)
 	}
 
 	var (
