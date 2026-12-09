@@ -306,6 +306,36 @@ func (k Keeper) UnlinkIdentity(goCtx context.Context, msg *types.MsgUnlinkIdenti
 	return &types.MsgUnlinkIdentityResponse{}, nil
 }
 
+// RemoveIdentity handles MsgRemoveIdentity: the name's owner deletes a
+// revoked linked identity record, which frees its slot. The keeper updates the
+// name's leaf. Active identities are not touched, so the content root, which
+// is built from active identities only, does not change.
+func (k Keeper) RemoveIdentity(goCtx context.Context, msg *types.MsgRemoveIdentity) (*types.MsgRemoveIdentityResponse, error) {
+	ctx := sdk.UnwrapSDKContext(goCtx)
+	name, tld := types.NormalizeName(msg.Name), types.NormalizeTLD(msg.Tld)
+
+	// Verify name exists and caller is owner
+	record, found := k.GetNameRecord(ctx, tld, name)
+	if !found {
+		return nil, errorsmod.Wrapf(types.ErrNameNotFound, "%s.%s not found", name, tld)
+	}
+	if record.Owner != msg.Owner {
+		return nil, errorsmod.Wrapf(types.ErrNotOwner, "sender %s is not the owner", msg.Owner)
+	}
+
+	if err := k.RemoveLinkedIdentityEntry(ctx, tld, name, msg.Address); err != nil {
+		return nil, err
+	}
+
+	ctx.EventManager().EmitEvent(sdk.NewEvent(
+		"xid_identity_removed",
+		sdk.NewAttribute("name", name+"."+tld),
+		sdk.NewAttribute("address", msg.Address),
+	))
+
+	return &types.MsgRemoveIdentityResponse{}, nil
+}
+
 // SetRlnCommitment handles MsgSetRlnCommitment: the name's owner sets (or,
 // with an empty commitment, clears) an active linked identity's RLN
 // commitment, which then enters the attested state digest and the roster.

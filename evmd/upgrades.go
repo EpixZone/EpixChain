@@ -61,6 +61,8 @@ const UpgradeName_v0_7_5 = "v0.7.5"
 // the same block. Every validator therefore has to switch on the same height.
 // No store keys change, no params gained fields and no module consensus
 // version changed (the new x/xid prefix lives in the existing xid store).
+// The handler rebuilds the xID name tree once, because from v0.7.6 xID
+// precompile writes update the tree incrementally instead of rebuilding it.
 const UpgradeName_v0_7_6 = "v0.7.6"
 
 // UpgradeName is the current upgrade (for store upgrades)
@@ -334,9 +336,9 @@ func (app *EVMD) RegisterUpgradeHandlers() {
 		},
 	)
 
-	// Migrations-only: no store keys change and no params gained fields. The
-	// boundary exists purely so every validator switches on the same block
-	// (see UpgradeName_v0_7_6).
+	// No store keys change and no params gained fields. Besides the module
+	// migrations, the handler rebuilds the xID name tree once (see
+	// UpgradeName_v0_7_6).
 	app.UpgradeKeeper.SetUpgradeHandler(
 		UpgradeName_v0_7_6,
 		func(ctx context.Context, _ upgradetypes.Plan, fromVM module.VersionMap) (module.VersionMap, error) {
@@ -352,6 +354,13 @@ func (app *EVMD) RegisterUpgradeHandlers() {
 			if err != nil {
 				return nil, err
 			}
+
+			// From v0.7.6 every xID write updates only its own leaf. Until now a
+			// precompile write rebuilt the whole tree, which also repaired leaves
+			// the v0.7.5 Msg server could leave behind for a mixed-case name.
+			// Rebuild once here so v0.7.6 starts from a clean tree.
+			oldDigest, newDigest := app.XIDKeeper.ResetAndRebuildTree(sdkCtx)
+			sdkCtx.Logger().Info("- rebuilt the xID name tree", "digest", newDigest, "changed", oldDigest != newDigest)
 
 			sdkCtx.Logger().Info("EpixChain v0.7.6 upgrade complete")
 			return vm, nil

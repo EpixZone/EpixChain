@@ -55,7 +55,10 @@ func (p Precompile) Register(
 		return nil, err
 	}
 
-	p.xidKeeper.RecomputeAndStoreStateDigest(ctx)
+	// Update only this name's leaf, like the Msg server. A full rebuild here
+	// cost gas for every registered name and would pass the 16,777,216 per-tx
+	// gas cap at about 1,000 names (earlier with a wallet's gas margin).
+	p.xidKeeper.UpdateDomainInTree(ctx, tld, name)
 
 	// Emit EVM event
 	if err := p.EmitNameRegistered(ctx, stateDB, caller, name, tld); err != nil {
@@ -104,7 +107,7 @@ func (p Precompile) TransferName(
 		return nil, err
 	}
 
-	p.xidKeeper.RecomputeAndStoreStateDigest(ctx)
+	p.xidKeeper.UpdateDomainInTree(ctx, tld, name)
 
 	// Emit EVM event
 	if err := p.EmitNameTransferred(ctx, stateDB, caller, newOwnerAddr, name, tld); err != nil {
@@ -167,7 +170,7 @@ func (p Precompile) UpdateProfile(
 
 	p.xidKeeper.SetProfileRecord(ctx, tld, name, profile)
 
-	p.xidKeeper.RecomputeAndStoreStateDigest(ctx)
+	p.xidKeeper.UpdateDomainInTree(ctx, tld, name)
 
 	// Emit EVM event
 	if err := p.EmitProfileUpdated(ctx, stateDB, caller, name, tld); err != nil {
@@ -235,7 +238,7 @@ func (p Precompile) SetDNSRecord(
 
 	p.xidKeeper.SetDNSRecordEntry(ctx, tld, name, dnsRecord)
 
-	p.xidKeeper.RecomputeAndStoreStateDigest(ctx)
+	p.xidKeeper.UpdateDomainInTree(ctx, tld, name)
 
 	// Emit EVM event
 	if err := p.EmitDNSRecordSet(ctx, stateDB, name, tld, recordType, value); err != nil {
@@ -295,7 +298,7 @@ func (p Precompile) DeleteDNSRecord(
 
 	p.xidKeeper.DeleteDNSRecordEntry(ctx, tld, name, uint32(recordType))
 
-	p.xidKeeper.RecomputeAndStoreStateDigest(ctx)
+	p.xidKeeper.UpdateDomainInTree(ctx, tld, name)
 
 	// Emit EVM event
 	if err := p.EmitDNSRecordDeleted(ctx, stateDB, name, tld, recordType); err != nil {
@@ -368,7 +371,7 @@ func (p Precompile) LinkIdentity(
 	}
 
 	newRoot := p.xidKeeper.RecomputeAndStoreContentRoot(ctx, tld, name)
-	p.xidKeeper.RecomputeAndStoreStateDigest(ctx)
+	p.xidKeeper.UpdateDomainInTree(ctx, tld, name)
 
 	if err := p.EmitIdentityLinked(ctx, stateDB, name, tld, identityAddress, label); err != nil {
 		return nil, err
@@ -438,12 +441,72 @@ func (p Precompile) UnlinkIdentity(
 	}
 
 	newRoot := p.xidKeeper.RecomputeAndStoreContentRoot(ctx, tld, name)
-	p.xidKeeper.RecomputeAndStoreStateDigest(ctx)
+	p.xidKeeper.UpdateDomainInTree(ctx, tld, name)
 
 	if err := p.EmitIdentityUnlinked(ctx, stateDB, name, tld, identityAddress); err != nil {
 		return nil, err
 	}
 	if err := p.EmitContentRootUpdated(ctx, stateDB, name, tld, newRoot); err != nil {
+		return nil, err
+	}
+
+	return method.Outputs.Pack(true)
+}
+
+// RemoveIdentity handles the removeIdentity(name, tld, identityAddress) function.
+// It deletes a revoked linked identity record, which frees its slot. The
+// keeper updates the name's leaf; the content root, built from active
+// identities only, does not change.
+func (p Precompile) RemoveIdentity(
+	ctx sdk.Context,
+	contract *vm.Contract,
+	stateDB vm.StateDB,
+	method *abi.Method,
+	args []interface{},
+) ([]byte, error) {
+	if len(args) != 3 {
+		return nil, fmt.Errorf("expected 3 arguments, got %d", len(args))
+	}
+
+	name, ok := args[0].(string)
+	if !ok {
+		return nil, fmt.Errorf("invalid argument type for name: %T", args[0])
+	}
+	tld, ok := args[1].(string)
+	if !ok {
+		return nil, fmt.Errorf("invalid argument type for tld: %T", args[1])
+	}
+	identityAddress, ok := args[2].(string)
+	if !ok {
+		return nil, fmt.Errorf("invalid argument type for identityAddress: %T", args[2])
+	}
+
+	caller := contract.Caller()
+	callerAddr := sdk.AccAddress(caller.Bytes())
+	name, tld = types.NormalizeName(name), types.NormalizeTLD(tld)
+
+	msg := &types.MsgRemoveIdentity{Owner: callerAddr.String(), Name: name, Tld: tld, Address: identityAddress}
+	if err := msg.ValidateBasic(); err != nil {
+		return nil, err
+	}
+
+	// Verify ownership
+	record, found := p.xidKeeper.GetNameRecord(ctx, tld, name)
+	if !found {
+		return nil, fmt.Errorf("%s.%s not found", name, tld)
+	}
+	if record.Owner != callerAddr.String() {
+		return nil, fmt.Errorf("caller is not the owner of %s.%s", name, tld)
+	}
+
+	// Checks that the record exists and is revoked, deletes it and calls
+	// UpdateDomainInTree(ctx, tld, name), as the Cosmos MsgRemoveIdentity
+	// handler does.
+	if err := p.xidKeeper.RemoveLinkedIdentityEntry(ctx, tld, name, identityAddress); err != nil {
+		return nil, err
+	}
+
+	if err := p.EmitIdentityRemoved(ctx, stateDB, name, tld, identityAddress); err != nil {
 		return nil, err
 	}
 

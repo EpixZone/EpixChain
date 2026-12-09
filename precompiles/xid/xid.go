@@ -29,6 +29,7 @@ const (
 
 	LinkIdentityMethod   = "linkIdentity"
 	UnlinkIdentityMethod = "unlinkIdentity"
+	RemoveIdentityMethod = "removeIdentity"
 
 	SetPrimaryNameMethod = "setPrimaryName"
 
@@ -143,6 +144,8 @@ func (p Precompile) Execute(ctx sdk.Context, stateDB vm.StateDB, contract *vm.Co
 		bz, err = p.LinkIdentity(ctx, contract, stateDB, method, args)
 	case UnlinkIdentityMethod:
 		bz, err = p.UnlinkIdentity(ctx, contract, stateDB, method, args)
+	case RemoveIdentityMethod:
+		bz, err = p.RemoveIdentity(ctx, contract, stateDB, method, args)
 	case AttestStateDigestMethod:
 		bz, err = p.AttestStateDigest(ctx, contract, stateDB, method, args)
 	case SetPrimaryNameMethod:
@@ -183,7 +186,7 @@ func (p Precompile) Execute(ctx sdk.Context, stateDB vm.StateDB, contract *vm.Co
 // IsTransaction checks if the given method is a state-changing transaction
 func (Precompile) IsTransaction(method *abi.Method) bool {
 	switch method.Name {
-	case RegisterMethod, TransferNameMethod, UpdateProfileMethod, SetDNSRecordMethod, DeleteDNSRecordMethod, LinkIdentityMethod, UnlinkIdentityMethod, AttestStateDigestMethod, SetPrimaryNameMethod:
+	case RegisterMethod, TransferNameMethod, UpdateProfileMethod, SetDNSRecordMethod, DeleteDNSRecordMethod, LinkIdentityMethod, UnlinkIdentityMethod, RemoveIdentityMethod, AttestStateDigestMethod, SetPrimaryNameMethod:
 		return true
 	default:
 		return false

@@ -138,6 +138,34 @@ func ValidateHexDigest(digest string, expectedLen int) error {
 	return nil
 }
 
+// Linked identity limits. The xID xite shows the record cap to name owners,
+// so keep its constant in step when changing MaxLinkedIdentitiesPerName.
+const (
+	// MaxLinkedIdentitiesPerName is the number of linked identity records a
+	// name may hold, active and revoked together. A revoked record stays until
+	// the owner removes it with MsgRemoveIdentity, which frees its slot.
+	MaxLinkedIdentitiesPerName = 32
+	// MaxIdentityLabelLength is the maximum length of an identity label, in bytes.
+	MaxIdentityLabelLength = 64
+	// MaxIdentityAddressLength is the maximum length of an identity address, in bytes.
+	MaxIdentityAddressLength = 128
+)
+
+// ValidateLinkedIdentityFields checks the size limits of a linked identity's
+// address and label.
+func ValidateLinkedIdentityFields(address, label string) error {
+	if address == "" {
+		return ErrInvalidIdentity.Wrap("identity address cannot be empty")
+	}
+	if len(address) > MaxIdentityAddressLength {
+		return ErrInvalidIdentity.Wrapf("identity address is too long: %d bytes, the maximum is %d", len(address), MaxIdentityAddressLength)
+	}
+	if len(label) > MaxIdentityLabelLength {
+		return ErrInvalidIdentity.Wrapf("identity label is too long: %d bytes, the maximum is %d", len(label), MaxIdentityLabelLength)
+	}
+	return nil
+}
+
 // Profile validation constants
 const (
 	MaxAvatarLength        = 256

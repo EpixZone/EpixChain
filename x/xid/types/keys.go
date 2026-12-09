@@ -328,6 +328,16 @@ func RlnCommitmentPrefix() []byte {
 	return []byte{prefixRlnCommitment}
 }
 
+// MerkleNodePrefix is the prefix of every stored Merkle tree node.
+func MerkleNodePrefix() []byte {
+	return []byte{prefixMerkleNode}
+}
+
+// MerkleLeafIndexPrefix is the prefix of every stored leaf index entry.
+func MerkleLeafIndexPrefix() []byte {
+	return []byte{prefixMerkleLeafIndex}
+}
+
 // MerkleMetadataKey returns the store key for Merkle tree metadata: [prefix]
 func MerkleMetadataKey() []byte {
 	return []byte{prefixMerkleMetadata}

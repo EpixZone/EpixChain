@@ -374,6 +374,12 @@ func (p Precompile) ReverseResolveByIdentity(
 		return method.Outputs.Pack("", "", false)
 	}
 
+	// The reverse index entry outlives a removed identity record, so it binds
+	// the address to the name. Only report the name while the record exists.
+	if _, found := p.xidKeeper.GetLinkedIdentityEntry(ctx, tld, name, identityAddress); !found {
+		return method.Outputs.Pack("", "", false)
+	}
+
 	return method.Outputs.Pack(name, tld, true)
 }
 

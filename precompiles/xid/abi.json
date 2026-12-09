@@ -483,6 +483,31 @@
     "type": "event"
   },
   {
+    "anonymous": false,
+    "inputs": [
+      {
+        "indexed": false,
+        "internalType": "string",
+        "name": "name",
+        "type": "string"
+      },
+      {
+        "indexed": false,
+        "internalType": "string",
+        "name": "tld",
+        "type": "string"
+      },
+      {
+        "indexed": false,
+        "internalType": "string",
+        "name": "identityAddress",
+        "type": "string"
+      }
+    ],
+    "name": "IdentityRemoved",
+    "type": "event"
+  },
+  {
     "inputs": [
       {
         "internalType": "string",
@@ -540,6 +565,35 @@
       }
     ],
     "name": "unlinkIdentity",
+    "outputs": [
+      {
+        "internalType": "bool",
+        "name": "success",
+        "type": "bool"
+      }
+    ],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "string",
+        "name": "name",
+        "type": "string"
+      },
+      {
+        "internalType": "string",
+        "name": "tld",
+        "type": "string"
+      },
+      {
+        "internalType": "string",
+        "name": "identityAddress",
+        "type": "string"
+      }
+    ],
+    "name": "removeIdentity",
     "outputs": [
       {
         "internalType": "bool",

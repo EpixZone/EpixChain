@@ -10,6 +10,7 @@ import (
 
 	"github.com/cosmos/evm/x/xid/types"
 
+	storetypes "github.com/cosmos/cosmos-sdk/store/v2/types"
 	sdk "github.com/cosmos/cosmos-sdk/types"
 )
 
@@ -368,12 +369,59 @@ func (k Keeper) RebuildTree(ctx sdk.Context) string {
 	return rootHex
 }
 
+// ResetAndRebuildTree deletes every stored leaf index and Merkle node, then
+// rebuilds the tree from the name records. Unlike RebuildTree alone, it also
+// removes leaf index entries that no longer match a record (the v0.7.5 Msg
+// server gave a leaf to the name as typed, such as "Alice", while the record
+// was stored as "alice") and nodes left above the current capacity. On a tree
+// that is already a clean rebuild the digest does not change, and only a
+// changed digest has its attestations cleared. Returns the old and new digest.
+//
+// Cost: it touches every name and runs inside one block. Through the block's
+// cache store the time grows faster than the name count (about 2 s at 20k
+// names, 50 s at 120k, roughly an hour at 1M), so only call it while the name
+// count is small, as in the v0.7.6 upgrade (about 450 names). Do not reuse it
+// in a later upgrade without measuring at the name count of that time.
+func (k Keeper) ResetAndRebuildTree(ctx sdk.Context) (string, string) {
+	var oldDigest string
+	if sd, found := k.GetStateDigest(ctx); found {
+		oldDigest = sd.Digest
+	}
+
+	store := ctx.KVStore(k.storeKey)
+	for _, prefix := range [][]byte{types.MerkleLeafIndexPrefix(), types.MerkleNodePrefix()} {
+		iterator := storetypes.KVStorePrefixIterator(store, prefix)
+		var keys [][]byte
+		for ; iterator.Valid(); iterator.Next() {
+			keys = append(keys, iterator.Key())
+		}
+		iterator.Close()
+		for _, key := range keys {
+			store.Delete(key)
+		}
+	}
+	store.Delete(types.MerkleMetadataKey())
+
+	newDigest := k.RebuildTree(ctx)
+	if oldDigest != "" && oldDigest != newDigest {
+		k.ClearAttestationsForDigest(ctx, oldDigest)
+	}
+	return oldDigest, newDigest
+}
+
 // UpdateDomainInTree updates a domain's leaf in the Merkle tree, stores the new
 // root as the state digest, clears stale attestations, and emits an event.
 func (k Keeper) UpdateDomainInTree(ctx sdk.Context, tld, name string) {
-	// Clear attestations for the old digest
+	// Clear the attestations of the digest this write replaces. That is chain
+	// housekeeping, and its cost depends on how many validators already signed
+	// the digest, which a gas estimate made a block earlier cannot see (right
+	// after a digest change the next block adds about two entries per
+	// validator). Charging it to the transaction made wallet gas estimates
+	// fall short on a busy chain, so it runs outside the transaction's gas
+	// meter. The work is bounded: at most two entries per validator, and only
+	// the first write after a new digest finds any.
 	if oldDigest, found := k.GetStateDigest(ctx); found {
-		k.ClearAttestationsForDigest(ctx, oldDigest.Digest)
+		k.ClearAttestationsForDigest(ctx.WithGasMeter(storetypes.NewInfiniteGasMeter()), oldDigest.Digest)
 	}
 
 	rootHex := k.UpdateLeaf(ctx, tld, name)

@@ -47,7 +47,7 @@ func InitGenesis(ctx sdk.Context, k keeper.Keeper, genState *types.GenesisState)
 		}
 
 		for _, identity := range entry.LinkedIdentities {
-			if err := k.SetLinkedIdentityEntry(ctx, entry.Record.Tld, entry.Record.Name, identity); err != nil {
+			if err := k.ImportLinkedIdentityEntry(ctx, entry.Record.Tld, entry.Record.Name, identity); err != nil {
 				panic(err)
 			}
 		}
