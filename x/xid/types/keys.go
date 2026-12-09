@@ -270,6 +270,21 @@ func AttestationCountKey(digest string) []byte {
 	return key
 }
 
+// AttestationDataPrefixes returns the prefixes of the three kinds of entry
+// kept per digest: the attestation count, the signed block time and the
+// attestations themselves. In each, the 8 bytes after the prefix are
+// sha256(digest)[:8], as returned by AttestationDigestID.
+func AttestationDataPrefixes() [][]byte {
+	return [][]byte{{prefixAttestationCount}, {prefixDigestBlockTime}, {prefixAttestation}}
+}
+
+// AttestationDigestID returns the 8 bytes that stand for a digest in the
+// attestation, attestation count and digest block time keys.
+func AttestationDigestID(digest string) []byte {
+	digestHash := sha256.Sum256([]byte(digest))
+	return digestHash[:8]
+}
+
 // AttestationConfigKey returns the store key for attestation config: [prefix]
 func AttestationConfigKey() []byte {
 	return []byte{prefixAttestationConfig}

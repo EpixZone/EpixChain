@@ -112,3 +112,62 @@ func TestUpgradeV076RebuildsXIDTree(t *testing.T) {
 	require.True(t, found)
 	require.EqualValues(t, 3, digest.NumNames)
 }
+
+// Before v0.7.6 an xID precompile write stored the new digest without
+// clearing the attestations of the one it replaced. The v0.7.6 handler
+// removes those leftover sets and keeps the set of the current digest, which
+// on a clean tree is the same before and after the rebuild.
+func TestUpgradeV076PrunesOldXIDAttestations(t *testing.T) {
+	configurator := evmtypes.NewEVMConfigurator()
+	configurator.ResetTestConfig()
+	t.Cleanup(configurator.ResetTestConfig)
+
+	chainID := testconstants.ExampleChainID
+	app := Setup(t, chainID.ChainID, chainID.EVMChainID)
+
+	const upgradeHeight = 2
+	ctx := app.NewContextLegacy(false, cmtproto.Header{Height: upgradeHeight, ChainID: chainID.ChainID}).
+		WithHeaderInfo(header.Info{Height: upgradeHeight, ChainID: chainID.ChainID})
+
+	app.XIDKeeper.SetTLDConfig(ctx, xidtypes.TLDConfig{Tld: "epix", Enabled: true, PriceTiers: []xidtypes.PriceTier{{MaxLength: 64, Price: math.NewInt(1)}}})
+	owner := sdk.AccAddress([]byte("owner_______________"))
+	require.NoError(t, evmtestutil.FundAccount(ctx, app.BankKeeper, owner, sdk.NewCoins(sdk.NewInt64Coin(testconstants.ExampleAttoDenom, 1000))))
+	for _, name := range []string{"aaa", "bbb"} {
+		require.NoError(t, app.XIDKeeper.RegisterNameRecord(ctx, owner, "epix", name))
+	}
+
+	attest := func(digest string) {
+		app.XIDKeeper.SetAttestation(ctx, xidtypes.Attestation{ValidatorAddr: "epix1validator", Digest: digest, Signature: "auto:consensus", Height: 1})
+		app.XIDKeeper.IncrementAttestationCount(ctx, digest)
+		app.XIDKeeper.RecordSignedAttestation(ctx, xidtypes.Attestation{
+			ValidatorAddr: "epixvalcons1validator", ValidatorConsAddr: "epixvalcons1validator",
+			Digest: digest, Signature: "aabb", Height: 1, VotingPower: 100,
+		})
+		app.XIDKeeper.SetDigestBlockTime(ctx, digest, 1786934336)
+	}
+
+	// Two digests, the way a v0.7.5 precompile write moved from one to the next.
+	oldDigest := app.XIDKeeper.RecomputeAndStoreStateDigest(ctx)
+	attest(oldDigest)
+	app.XIDKeeper.SetProfileRecord(ctx, "epix", "aaa", xidtypes.Profile{Bio: "hi"})
+	currentDigest := app.XIDKeeper.RecomputeAndStoreStateDigest(ctx)
+	require.NotEqual(t, oldDigest, currentDigest)
+	attest(currentDigest)
+	require.Len(t, app.XIDKeeper.GetAttestations(ctx, oldDigest), 2)
+
+	plan := upgradetypes.Plan{Name: UpgradeName_v0_7_6, Height: upgradeHeight}
+	require.NoError(t, app.UpgradeKeeper.ApplyUpgrade(ctx, plan))
+
+	require.Empty(t, app.XIDKeeper.GetAttestations(ctx, oldDigest))
+	require.Zero(t, app.XIDKeeper.GetAttestationCount(ctx, oldDigest))
+	_, found := app.XIDKeeper.GetDigestBlockTime(ctx, oldDigest)
+	require.False(t, found)
+
+	digest, found := app.XIDKeeper.GetStateDigest(ctx)
+	require.True(t, found)
+	require.Equal(t, currentDigest, digest.Digest)
+	require.Len(t, app.XIDKeeper.GetAttestations(ctx, currentDigest), 2)
+	require.EqualValues(t, 1, app.XIDKeeper.GetAttestationCount(ctx, currentDigest))
+	_, found = app.XIDKeeper.GetDigestBlockTime(ctx, currentDigest)
+	require.True(t, found)
+}

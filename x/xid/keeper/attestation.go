@@ -1,6 +1,7 @@
 package keeper
 
 import (
+	"bytes"
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
@@ -286,6 +287,47 @@ func (k Keeper) ClearAttestationsForDigest(ctx sdk.Context, digest string) {
 	// gone the digest is unverifiable, so its block_time is dead weight — without
 	// this it would orphan one small entry per superseded digest forever.
 	store.Delete(types.DigestBlockTimeKey(digest))
+}
+
+// PruneAttestationsExcept deletes the attestations, the attestation count
+// and the signed block time of every digest other than keepDigest. It deletes
+// at most limit keys, in key order, and reports how many it deleted and
+// whether it stopped at the limit with more left.
+//
+// A write clears the attestations of the digest it replaces, so the current
+// digest is normally the only one with any. Binaries before v0.7.6 did not
+// clear them on a precompile write, which left a set behind for every digest
+// such a write replaced. Those sets are dead weight, were still served by the
+// attestations query, and came back to life if the state returned to an
+// earlier digest. The v0.7.6 upgrade removes them with this.
+func (k Keeper) PruneAttestationsExcept(ctx sdk.Context, keepDigest string, limit int) (deleted int, more bool) {
+	store := ctx.KVStore(k.storeKey)
+	keep := types.AttestationDigestID(keepDigest)
+
+	for _, pfx := range types.AttestationDataPrefixes() {
+		iterator := storetypes.KVStorePrefixIterator(store, pfx)
+		var keys [][]byte
+		for ; iterator.Valid(); iterator.Next() {
+			key := iterator.Key()
+			if len(key) >= len(pfx)+len(keep) && bytes.Equal(key[len(pfx):len(pfx)+len(keep)], keep) {
+				continue
+			}
+			if deleted+len(keys) >= limit {
+				more = true
+				break
+			}
+			keys = append(keys, key)
+		}
+		iterator.Close()
+		for _, key := range keys {
+			store.Delete(key)
+		}
+		deleted += len(keys)
+		if more {
+			break
+		}
+	}
+	return deleted, more
 }
 
 // GetAttestationConfig retrieves the attestation configuration.

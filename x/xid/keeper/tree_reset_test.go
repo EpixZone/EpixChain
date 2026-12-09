@@ -3,6 +3,7 @@ package keeper_test
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -144,4 +145,122 @@ func TestResetAndRebuildTreeKeepsACleanTree(t *testing.T) {
 		requireProvable(t, ctx, k, n)
 	}
 	requireCountsMatch(t, ctx, k)
+}
+
+// attestDigest records what one block writes for the current digest: the
+// consensus entry and count from BeginBlock, and the signed entry and block
+// time from PreBlocker.
+func attestDigest(ctx sdk.Context, k keeper.Keeper, digest string, validators int, blockTime int64) {
+	for i := 0; i < validators; i++ {
+		k.SetAttestation(ctx, types.Attestation{ValidatorAddr: fmt.Sprintf("epix1validator%02d", i), Digest: digest, Signature: "auto:consensus", Height: 10})
+		k.IncrementAttestationCount(ctx, digest)
+		valcons := fmt.Sprintf("epixvalcons1validator%02d", i)
+		k.RecordSignedAttestation(ctx, types.Attestation{
+			ValidatorAddr: valcons, ValidatorConsAddr: valcons, Digest: digest, Signature: "aabb", Height: 10, VotingPower: 100,
+		})
+	}
+	k.SetDigestBlockTime(ctx, digest, blockTime)
+}
+
+// Before v0.7.6 a precompile write rebuilt the tree and stored the new digest
+// without clearing the attestations of the one it replaced. Those sets stayed
+// in the store for good. PruneAttestationsExcept, which the v0.7.6 upgrade
+// runs, removes them and keeps the current digest's set.
+func TestPruneAttestationsExceptRemovesOldDigestSets(t *testing.T) {
+	ctx, k, _ := newTreeResetKeeper(t, "aaa", "bbb", "ccc")
+
+	// Three digests in a row, each attested, moved on the way a v0.7.5
+	// precompile write did it.
+	var digests []string
+	for i, bio := range []string{"one", "two", "three"} {
+		k.SetProfileRecord(ctx, "epix", "aaa", types.Profile{Bio: bio})
+		digest := k.RecomputeAndStoreStateDigest(ctx)
+		attestDigest(ctx, k, digest, 3, int64(1786934336+60*i))
+		digests = append(digests, digest)
+	}
+	current := digests[2]
+	for _, digest := range digests {
+		require.Len(t, k.GetAttestations(ctx, digest), 6, "nothing cleared the old sets")
+	}
+
+	deleted, more := k.PruneAttestationsExcept(ctx, current, 1000)
+	require.Equal(t, 2*(6+1+1), deleted, "two old digests, each with 6 entries, a count and a block time")
+	require.False(t, more)
+
+	for _, digest := range digests[:2] {
+		require.Empty(t, k.GetAttestations(ctx, digest))
+		require.Zero(t, k.GetAttestationCount(ctx, digest))
+		_, ok := k.GetDigestBlockTime(ctx, digest)
+		require.False(t, ok)
+	}
+	require.Len(t, k.GetAttestations(ctx, current), 6)
+	require.Equal(t, uint64(3), k.GetAttestationCount(ctx, current))
+	blockTime, ok := k.GetDigestBlockTime(ctx, current)
+	require.True(t, ok)
+	require.Equal(t, int64(1786934336+120), blockTime)
+
+	// Going back to an earlier state no longer finds old attestations for it.
+	k.SetProfileRecord(ctx, "epix", "aaa", types.Profile{Bio: "one"})
+	k.UpdateDomainInTree(ctx, "epix", "aaa")
+	revived, found := k.GetStateDigest(ctx)
+	require.True(t, found)
+	require.Equal(t, digests[0], revived.Digest)
+	require.Empty(t, k.GetAttestations(ctx, revived.Digest))
+
+	// A second run has nothing to do.
+	deleted, more = k.PruneAttestationsExcept(ctx, revived.Digest, 1000)
+	require.Zero(t, deleted)
+	require.False(t, more)
+}
+
+// The limit bounds the work of one call. What is over it stays, and the call
+// says so. The same store and limit always delete the same keys.
+func TestPruneAttestationsExceptStopsAtTheLimit(t *testing.T) {
+	build := func() (sdk.Context, keeper.Keeper, []string) {
+		ctx, k, _ := newTreeResetKeeper(t, "aaa", "bbb", "ccc")
+		var digests []string
+		for i := 0; i < 5; i++ {
+			k.SetProfileRecord(ctx, "epix", "aaa", types.Profile{Bio: fmt.Sprintf("bio %d", i)})
+			digest := k.RecomputeAndStoreStateDigest(ctx)
+			attestDigest(ctx, k, digest, 2, 1786934336)
+			digests = append(digests, digest)
+		}
+		return ctx, k, digests
+	}
+	left := func(ctx sdk.Context, k keeper.Keeper, digests []string) []int {
+		var out []int
+		for _, digest := range digests {
+			n := len(k.GetAttestations(ctx, digest))
+			if k.GetAttestationCount(ctx, digest) > 0 {
+				n++
+			}
+			if _, ok := k.GetDigestBlockTime(ctx, digest); ok {
+				n++
+			}
+			out = append(out, n)
+		}
+		return out
+	}
+
+	ctx, k, digests := build()
+	current := digests[4]
+	deleted, more := k.PruneAttestationsExcept(ctx, current, 10)
+	require.Equal(t, 10, deleted)
+	require.True(t, more)
+	first := left(ctx, k, digests)
+	require.Equal(t, 6, first[4], "the current digest keeps everything")
+
+	// The same call on an identical store leaves the same keys.
+	ctx2, k2, digests2 := build()
+	require.Equal(t, digests, digests2)
+	deleted, more = k2.PruneAttestationsExcept(ctx2, current, 10)
+	require.Equal(t, 10, deleted)
+	require.True(t, more)
+	require.Equal(t, first, left(ctx2, k2, digests2))
+
+	// The rest goes with another call.
+	deleted, more = k.PruneAttestationsExcept(ctx, current, 1000)
+	require.Equal(t, 4*6-10, deleted)
+	require.False(t, more)
+	require.Equal(t, []int{0, 0, 0, 0, 6}, left(ctx, k, digests))
 }
