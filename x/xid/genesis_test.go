@@ -30,9 +30,11 @@ func (noopBank) BurnCoins(context.Context, string, sdk.Coins) error { return nil
 func (noopBank) GetBalance(context.Context, sdk.AccAddress, string) sdk.Coin {
 	return sdk.Coin{}
 }
+
 func (noopBank) SpendableCoin(context.Context, sdk.AccAddress, string) sdk.Coin {
 	return sdk.Coin{}
 }
+
 func (noopBank) SendCoins(context.Context, sdk.AccAddress, sdk.AccAddress, sdk.Coins) error {
 	return nil
 }
@@ -60,10 +62,10 @@ func genesisTLD() types.TLDConfig {
 	}
 }
 
-func identityOf(t *testing.T, ctx sdk.Context, k keeper.Keeper, name, address string) types.LinkedIdentity {
+func identityOf(t *testing.T, ctx sdk.Context, k keeper.Keeper, address string) types.LinkedIdentity {
 	t.Helper()
-	id, found := k.GetLinkedIdentityEntry(ctx, "epix", name, address)
-	require.True(t, found, "identity %s of %s.epix", address, name)
+	id, found := k.GetLinkedIdentityEntry(ctx, "epix", "alice", address)
+	require.True(t, found, "identity %s of alice.epix", address)
 	return id
 }
 
@@ -99,7 +101,7 @@ func TestGenesis_RoundTripKeepsIdentityRecords(t *testing.T) {
 	ctx = ctx.WithBlockHeight(150)
 	_, err = k.UnlinkIdentity(ctx, &types.MsgUnlinkIdentity{Owner: genAlice.String(), Name: "alice", Tld: "epix", Address: "epix1revoked"})
 	require.NoError(t, err)
-	revokedBefore := identityOf(t, ctx, k, "alice", "epix1revoked")
+	revokedBefore := identityOf(t, ctx, k, "epix1revoked")
 	require.False(t, revokedBefore.Active)
 	require.Equal(t, uint64(150), revokedBefore.RevokedAt)
 
@@ -108,13 +110,13 @@ func TestGenesis_RoundTripKeepsIdentityRecords(t *testing.T) {
 	ctx2, k2 := newGenesisKeeper(t, 500)
 	xid.InitGenesis(ctx2, k2, exported)
 
-	revoked := identityOf(t, ctx2, k2, "alice", "epix1revoked")
+	revoked := identityOf(t, ctx2, k2, "epix1revoked")
 	require.False(t, revoked.Active, "a revoked identity must stay revoked after import")
 	require.Equal(t, uint64(150), revoked.RevokedAt)
 	require.Equal(t, revokedBefore.RevokedAtTime, revoked.RevokedAtTime)
 	require.Equal(t, uint64(100), revoked.AddedAt)
 
-	active := identityOf(t, ctx2, k2, "alice", "epix1active")
+	active := identityOf(t, ctx2, k2, "epix1active")
 	require.True(t, active.Active)
 	require.Equal(t, uint64(100), active.AddedAt)
 	require.Equal(t, commitment, active.RlnCommitment)
@@ -149,7 +151,7 @@ func TestGenesis_IdentityWithoutRevocationDataImportsActive(t *testing.T) {
 	}}
 	xid.InitGenesis(ctx, k, gen)
 
-	id := identityOf(t, ctx, k, "alice", "epix1handwritten")
+	id := identityOf(t, ctx, k, "epix1handwritten")
 	require.True(t, id.Active)
 	require.Equal(t, uint64(0), id.RevokedAt)
 	require.Equal(t, uint64(1), id.AddedAt)
