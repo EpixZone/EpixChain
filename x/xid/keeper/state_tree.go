@@ -410,22 +410,31 @@ func (k Keeper) ResetAndRebuildTree(ctx sdk.Context) (string, string) {
 }
 
 // UpdateDomainInTree updates a domain's leaf in the Merkle tree, stores the new
-// root as the state digest, clears stale attestations, and emits an event.
+// root as the state digest, clears the attestations of the digest it replaced,
+// and emits an event.
 func (k Keeper) UpdateDomainInTree(ctx sdk.Context, tld, name string) {
-	// Clear the attestations of the digest this write replaces. That is chain
-	// housekeeping, and its cost depends on how many validators already signed
-	// the digest, which a gas estimate made a block earlier cannot see (right
-	// after a digest change the next block adds about two entries per
-	// validator). Charging it to the transaction made wallet gas estimates
-	// fall short on a busy chain, so it runs outside the transaction's gas
-	// meter. The work is bounded: at most two entries per validator, and only
-	// the first write after a new digest finds any.
-	if oldDigest, found := k.GetStateDigest(ctx); found {
-		k.ClearAttestationsForDigest(ctx.WithGasMeter(storetypes.NewInfiniteGasMeter()), oldDigest.Digest)
-	}
+	oldDigest, hadDigest := k.GetStateDigest(ctx)
 
 	rootHex := k.UpdateLeaf(ctx, tld, name)
 	meta := k.GetMerkleMetadata(ctx)
+
+	// Clear the attestations of the digest this write replaces, but only when
+	// the root really changed. A write that stores the same data again (the
+	// same profile, the same DNS value) leaves the digest as it is, and its
+	// attestations are still the ones clients verify against: clearing them
+	// made one such write per block enough to keep the digest from ever
+	// showing as finalized.
+	//
+	// The clearing is chain housekeeping, and its cost depends on how many
+	// validators already signed the digest, which a gas estimate made a block
+	// earlier cannot see (right after a digest change the next block adds
+	// about two entries per validator). Charging it to the transaction made
+	// wallet gas estimates fall short on a busy chain, so it runs outside the
+	// transaction's gas meter. The work is bounded: at most two entries per
+	// validator, and only the first write after a new digest finds any.
+	if hadDigest && oldDigest.Digest != rootHex {
+		k.ClearAttestationsForDigest(ctx.WithGasMeter(storetypes.NewInfiniteGasMeter()), oldDigest.Digest)
+	}
 
 	sd := types.StateDigest{
 		Digest:   rootHex,

@@ -35,3 +35,51 @@ func TestUpdateDomainInTreeGasDoesNotDependOnAttestations(t *testing.T) {
 	require.Equal(t, none, gasFor(2))
 	require.Equal(t, none, gasFor(42))
 }
+
+// A write that stores the same data again does not change the digest, so the
+// attestations of that digest must stay. They used to be cleared on every
+// write: one identical profile update per block was enough to keep the
+// current digest from ever showing as finalized.
+func TestUpdateDomainInTreeKeepsAttestationsWhenTheDigestIsUnchanged(t *testing.T) {
+	ctx, k, owner := newTreeResetKeeper(t, "aaa", "bbb", "ccc")
+
+	msg := &types.MsgUpdateProfile{Owner: owner.String(), Name: "bbb", Tld: "epix", Profile: types.Profile{Avatar: "ipfs://avatar", Bio: "hi"}}
+	_, err := k.UpdateProfile(ctx, msg)
+	require.NoError(t, err)
+	before, found := k.GetStateDigest(ctx)
+	require.True(t, found)
+
+	// What the start of a block records for the current digest.
+	k.RecordSignedAttestation(ctx, types.Attestation{
+		ValidatorAddr: "epixvalcons1signer", ValidatorConsAddr: "epixvalcons1signer",
+		Digest: before.Digest, Signature: "aabb", Height: 10, VotingPower: 100,
+	})
+	k.SetDigestBlockTime(ctx, before.Digest, 1786934336)
+	k.SetAttestation(ctx, types.Attestation{ValidatorAddr: "epix1validator", Digest: before.Digest, Signature: "auto:consensus", Height: 11})
+	k.IncrementAttestationCount(ctx, before.Digest)
+
+	// The same profile again.
+	_, err = k.UpdateProfile(ctx, msg)
+	require.NoError(t, err)
+	after, found := k.GetStateDigest(ctx)
+	require.True(t, found)
+	require.Equal(t, before.Digest, after.Digest)
+
+	require.Len(t, k.GetAttestations(ctx, after.Digest), 2)
+	require.Equal(t, uint64(1), k.GetAttestationCount(ctx, after.Digest))
+	blockTime, ok := k.GetDigestBlockTime(ctx, after.Digest)
+	require.True(t, ok)
+	require.Equal(t, int64(1786934336), blockTime)
+
+	// A write that changes the data still replaces the digest and clears them.
+	msg.Profile.Bio = "changed"
+	_, err = k.UpdateProfile(ctx, msg)
+	require.NoError(t, err)
+	changed, found := k.GetStateDigest(ctx)
+	require.True(t, found)
+	require.NotEqual(t, before.Digest, changed.Digest)
+	require.Empty(t, k.GetAttestations(ctx, before.Digest))
+	require.Zero(t, k.GetAttestationCount(ctx, before.Digest))
+	_, ok = k.GetDigestBlockTime(ctx, before.Digest)
+	require.False(t, ok)
+}
