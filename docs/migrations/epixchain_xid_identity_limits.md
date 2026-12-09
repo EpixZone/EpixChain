@@ -1,0 +1,67 @@
+# EpixChain: xID linked identity limits and removal
+
+A name could link any number of identities, and a revoked identity stayed in
+the name's record forever. Every link, unlink and proof reads all of a name's
+identity records, so a name that rotates keys often would keep getting more
+expensive to use. This change caps the records per name and lets the owner
+remove revoked ones.
+
+## What changes
+
+### Limits
+
+- A name holds at most 32 linked identity records, active and revoked together
+  (`types.MaxLinkedIdentitiesPerName`).
+- Linking a new address to a name that already has 32 records fails with
+  `ErrTooManyLinkedIdentities` (code 28). The message contains "too many
+  linked identities", says the maximum is 32, and says to remove a revoked
+  identity first.
+- Linking an address the name already has a record for (a label update, or
+  re-activating a revoked identity) replaces that record, so it works at the
+  cap.
+- A name that already has more than 32 records keeps them, but cannot add new
+  ones until it is under the cap. No such name exists on mainnet.
+- `MsgLinkIdentity` and the precompile's `linkIdentity` reject a label longer
+  than 64 bytes ("identity label is too long") or an address longer than 128
+  bytes ("identity address is too long"), both `ErrInvalidIdentity`.
+
+### Removing a revoked identity
+
+- New `MsgRemoveIdentity{owner, name, tld, address}`, CLI
+  `epixd tx xid remove-identity [name] [tld] [address]`, and precompile method
+  `removeIdentity(string name, string tld, string identityAddress) returns (bool)`
+  with event `IdentityRemoved(string name, string tld, string identityAddress)`.
+  Only the name's owner may send it.
+- It only removes revoked records. An active one fails with
+  `ErrIdentityNotRevoked` (code 29, "identity is not revoked"): unlink it
+  first. A missing one fails with `ErrIdentityNotFound`.
+- The record is deleted, which frees its slot, and the name's leaf is updated,
+  so `ResolveWithProof` and the attested digest no longer contain it. The
+  content root is built from active identities only, so it does not change.
+  The Cosmos event is `xid_identity_removed` with `name` and `address`.
+- The address stays bound to the name (the reverse index entry is kept). It
+  can never be linked to another name. The same name can link it again later,
+  and it then starts as a new identity: active, with no revocation.
+- `ReverseResolveByIdentity` (gRPC and precompile) no longer returns the name
+  for a removed identity. A revoked identity that was not removed resolves as
+  before.
+- Content signed by a removed key before it was revoked can no longer be
+  matched to the name through the chain, since the record with its revocation
+  height is gone.
+
+## Upgrade
+
+- Consensus-breaking: a new message type, a new precompile method, and new
+  reject rules on `MsgLinkIdentity` and `linkIdentity`. Ship it in a
+  coordinated upgrade at an agreed height.
+- No store migration. Existing records are unchanged and no name is above the
+  cap.
+- Genesis export does not carry the reverse index entries of removed
+  identities, so after an export and import a removed address could be linked
+  to another name.
+
+## Clients
+
+- The xID xite shows "N of 32 identity records", lists revoked identities with
+  a Remove button, and stops the link flow at the cap before asking the wallet
+  to sign.
