@@ -38,7 +38,8 @@ remove revoked ones.
 - The record is deleted, which frees its slot, and the name's leaf is updated,
   so `ResolveWithProof` and the attested digest no longer contain it. The
   content root is built from active identities only, so it does not change.
-  The Cosmos event is `xid_identity_removed` with `name` and `address`.
+  The Cosmos event is `xid_identity_removed` with `name` and `address`. It
+  is emitted for the message and for the precompile call.
 - The address stays bound to the name (the reverse index entry is kept). It
   can never be linked to another name. The same name can link it again later,
   and it then starts as a new identity: active, with no revocation.
@@ -62,6 +63,11 @@ remove revoked ones.
   `xid_content_root_updated`. The precompile's `transferName` logs
   `IdentityUnlinked` for each one and `ContentRootUpdated`, after
   `NameTransferred`.
+- For each revoked identity that held an RLN commitment the transfer also
+  emits `xid_rln_commitment_set` with an empty `commitment` and the released
+  one in `previous_commitment`.
+- A primary name that changes with the transfer is reported as well. See
+  [input rules, events, genesis fields and CLI](epixchain_xid_input_rules_events_genesis.md).
 - The addresses stay bound to the transferred name. The previous owner cannot
   link them to another name. The new owner can link one again or remove the
   revoked records.
