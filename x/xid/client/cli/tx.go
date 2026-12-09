@@ -32,6 +32,7 @@ func NewTxCmd() *cobra.Command {
 		NewUnlinkIdentityCmd(),
 		NewRemoveIdentityCmd(),
 		NewSetRlnCommitmentCmd(),
+		NewSetPrimaryNameCmd(),
 	)
 	return txCmd
 }
@@ -192,6 +193,36 @@ never to another one.`,
 				Name:    args[0],
 				Tld:     args[1],
 				Address: args[2],
+			}
+
+			if err := msg.ValidateBasic(); err != nil {
+				return err
+			}
+
+			return tx.GenerateOrBroadcastTxCLI(clientCtx, cmd.Flags(), msg)
+		},
+	}
+
+	flags.AddTxFlagsToCmd(cmd)
+	return cmd
+}
+
+// NewSetPrimaryNameCmd returns the command for choosing the sender's primary name
+func NewSetPrimaryNameCmd() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "set-primary-name [name] [tld]",
+		Short: "Make a name you own the one your address resolves to (e.g., set-primary-name alice epix)",
+		Args:  cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			clientCtx, err := client.GetClientTxContext(cmd)
+			if err != nil {
+				return err
+			}
+
+			msg := &types.MsgSetPrimaryName{
+				Owner: clientCtx.GetFromAddress().String(),
+				Name:  args[0],
+				Tld:   args[1],
 			}
 
 			if err := msg.ValidateBasic(); err != nil {

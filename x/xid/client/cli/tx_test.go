@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -107,4 +108,52 @@ func TestSetRlnCommitmentCmd(t *testing.T) {
 
 	_, err = generatedMsg(t, NewSetRlnCommitmentCmd(), testOwner, "alice", "epix", "epix1device", "abc")
 	require.ErrorIs(t, err, types.ErrInvalidRlnCommitment)
+}
+
+// Every message a name owner can send has a command. The rest are listed
+// with the reason they have none.
+func TestTxCmd_CoversTheOwnerMessages(t *testing.T) {
+	commandOf := map[string]string{
+		"RegisterName":     "register",
+		"TransferName":     "transfer",
+		"UpdateProfile":    "update-profile",
+		"SetDNSRecord":     "set-dns",
+		"DeleteDNSRecord":  "delete-dns",
+		"LinkIdentity":     "link-identity",
+		"UnlinkIdentity":   "unlink-identity",
+		"RemoveIdentity":   "remove-identity",
+		"SetRlnCommitment": "set-rln-commitment",
+		"SetPrimaryName":   "set-primary-name",
+	}
+	noCommand := map[string]string{
+		"CreateTLD":         "governance only",
+		"UpdateTLDConfig":   "governance only",
+		"UpdateParams":      "governance only",
+		"UpdateContentRoot": "deprecated, the handler always refuses it",
+		"AttestStateDigest": "validators attest through vote extensions",
+	}
+	commands := subCommands(NewTxCmd())
+	service := reflect.TypeOf((*types.MsgServer)(nil)).Elem()
+	for i := 0; i < service.NumMethod(); i++ {
+		method := service.Method(i).Name
+		if _, skipped := noCommand[method]; skipped {
+			continue
+		}
+		name, ok := commandOf[method]
+		require.True(t, ok, "message %s has no command in this table", method)
+		require.Contains(t, commands, name, "message %s", method)
+	}
+	require.Len(t, commands, len(commandOf))
+}
+
+func TestSetPrimaryNameCmd(t *testing.T) {
+	msg, err := generatedMsg(t, NewSetPrimaryNameCmd(), testOwner, "alice", "epix")
+	require.NoError(t, err)
+	require.Equal(t, "/xid.v1.MsgSetPrimaryName", msg["@type"])
+	require.Equal(t, testOwner.String(), msg["owner"])
+	require.Equal(t, "alice", msg["name"])
+	require.Equal(t, "epix", msg["tld"])
+
+	_, err = generatedMsg(t, NewSetPrimaryNameCmd(), testOwner, "bad name", "epix")
+	require.ErrorIs(t, err, types.ErrInvalidName)
 }
