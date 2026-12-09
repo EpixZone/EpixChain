@@ -173,3 +173,36 @@ func (s *MsgServerTestSuite) TestCreateTLD_StoresLowercase() {
 	_, err = s.keeper.RegisterName(s.ctx, &types.MsgRegisterName{Owner: s.alice.String(), Name: "alice", Tld: "XYZ"})
 	s.Require().NoError(err)
 }
+
+// The DNS record key holds 16 bits of the record type. A delete with a
+// larger type used to be cut to those bits and remove the record of another
+// type (65537 removed the A record, type 1).
+func (s *MsgServerTestSuite) TestDeleteDNSRecord_RefusesTypeAbove16Bits() {
+	record := types.DNSRecord{RecordType: types.DNSRecordTypeA, Value: "1.2.3.4", Ttl: 300}
+	_, err := s.keeper.SetDNSRecord(s.ctx, &types.MsgSetDNSRecord{Owner: s.alice.String(), Name: "first", Tld: "epix", Record: record})
+	s.Require().NoError(err)
+
+	for _, recordType := range []uint32{65536 + types.DNSRecordTypeA, 0} {
+		msg := &types.MsgDeleteDNSRecord{Owner: s.alice.String(), Name: "first", Tld: "epix", RecordType: recordType}
+		s.Require().ErrorIs(msg.ValidateBasic(), types.ErrInvalidDNSRecord, "type %d", recordType)
+		// The handler refuses it too, for callers that skip ValidateBasic.
+		_, err = s.keeper.DeleteDNSRecord(s.ctx, msg)
+		s.Require().ErrorIs(err, types.ErrInvalidDNSRecord, "type %d", recordType)
+	}
+	_, found := s.keeper.GetDNSRecordEntry(s.ctx, "epix", "first", types.DNSRecordTypeA)
+	s.Require().True(found, "the A record must still be there")
+
+	// A type outside the supported set can still be deleted, so a record an
+	// earlier binary accepted through the precompile is not stuck.
+	s.keeper.SetDNSRecordEntry(s.ctx, "epix", "first", types.DNSRecord{RecordType: 99, Value: "old"})
+	msg := &types.MsgDeleteDNSRecord{Owner: s.alice.String(), Name: "first", Tld: "epix", RecordType: 99}
+	s.Require().NoError(msg.ValidateBasic())
+	_, err = s.keeper.DeleteDNSRecord(s.ctx, msg)
+	s.Require().NoError(err)
+
+	msg.RecordType = types.DNSRecordTypeA
+	s.Require().NoError(msg.ValidateBasic())
+	_, err = s.keeper.DeleteDNSRecord(s.ctx, msg)
+	s.Require().NoError(err)
+	s.Require().Empty(s.keeper.GetAllDNSRecords(s.ctx, "epix", "first"))
+}

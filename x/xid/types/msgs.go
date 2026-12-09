@@ -135,10 +135,7 @@ func (msg *MsgDeleteDNSRecord) ValidateBasic() error {
 	if err := ValidateTLD(msg.Tld); err != nil {
 		return err
 	}
-	if msg.RecordType == 0 {
-		return ErrInvalidDNSRecord.Wrap("record type cannot be 0")
-	}
-	return nil
+	return ValidateStoredDNSRecordType(msg.RecordType)
 }
 
 // GetSigners returns the expected signers for MsgCreateTLD.

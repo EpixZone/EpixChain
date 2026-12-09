@@ -122,10 +122,26 @@ func ValidateDNSRecordType(rt uint32) error {
 	return nil
 }
 
+// MaxDNSRecordType is the largest record type the DNS record key can hold:
+// the key keeps 16 bits of the type.
+const MaxDNSRecordType uint32 = 65535
+
+// ValidateStoredDNSRecordType checks a record type that names an existing
+// record, as in a delete. It does not require a supported type, so a record
+// of a type that is no longer (or was never) in the supported set can still
+// be deleted. It does require the type to fit the record key: a larger value
+// would be cut to 16 bits and name the record of another type.
+func ValidateStoredDNSRecordType(rt uint32) error {
+	if rt == 0 {
+		return ErrInvalidDNSRecord.Wrap("record type cannot be 0")
+	}
+	if rt > MaxDNSRecordType {
+		return ErrInvalidDNSRecord.Wrapf("record type %d is above the maximum of %d", rt, MaxDNSRecordType)
+	}
+	return nil
+}
+
 const (
-	// MaxDNSRecordType is the largest record type the DNS record key can
-	// hold: it keeps 16 bits of the type.
-	MaxDNSRecordType uint32 = 65535
 	// MaxDNSTTL is the maximum allowed TTL (7 days).
 	MaxDNSTTL uint32 = 604800
 	// MinDNSTTL is the minimum allowed TTL (60 seconds). TTL=0 is also allowed (resolver default).

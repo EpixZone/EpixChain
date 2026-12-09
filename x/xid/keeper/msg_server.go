@@ -128,6 +128,12 @@ func (k Keeper) DeleteDNSRecord(goCtx context.Context, msg *types.MsgDeleteDNSRe
 		return nil, errorsmod.Wrapf(types.ErrNotOwner, "sender %s is not the owner", msg.Owner)
 	}
 
+	// The record key holds 16 bits of the type. Refuse a larger value here
+	// too, for callers that skip ValidateBasic: it would name another record.
+	if err := types.ValidateStoredDNSRecordType(msg.RecordType); err != nil {
+		return nil, err
+	}
+
 	// Verify the DNS record exists
 	if _, found := k.GetDNSRecordEntry(ctx, tld, name, msg.RecordType); !found {
 		return nil, errorsmod.Wrapf(types.ErrDNSRecordNotFound, "record type %d not found for %s.%s", msg.RecordType, name, tld)
