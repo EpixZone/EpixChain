@@ -181,6 +181,9 @@ type EVMD struct {
 	// digest with their CONSENSUS key (CometBFT ExtensionSignature) — no separate
 	// key is loaded here.
 	evmPrepareProposal sdk.PrepareProposalHandler
+	// evmProcessProposal is the EVM mempool's ProcessProposal handler, wrapped
+	// the same way. Nil when the app-side mempool is disabled.
+	evmProcessProposal sdk.ProcessProposalHandler
 
 	// keys to access the substores
 	keys  map[string]*storetypes.KVStoreKey

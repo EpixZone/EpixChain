@@ -60,13 +60,15 @@ func (app *EVMD) configureEVMMempool(appOpts servertypes.AppOptions, logger log.
 	reapTxsHandler := mempool.NewReapTxsHandler()
 	checkTxHandler := mempool.NewCheckTxHandler(app.TxDecode, checkTxTimeout)
 
-	// set handlers and the mempool. Capture the EVM PrepareProposal so the xID
-	// vote-extension wrapper (registerAttestationHandlers) can delegate to it.
-	// ProcessProposal is intentionally not set here, unlike upstream: the xID
-	// wrapper injects ExtendedCommitInfo as tx[0], which is not an sdk.Tx, so a
-	// tx-verifying ProcessProposal would reject vote-extension proposals.
+	// set handlers and the mempool. Capture the EVM PrepareProposal and
+	// ProcessProposal so the xID vote-extension wrappers
+	// (registerAttestationHandlers) can delegate to them. The xID wrapper
+	// injects ExtendedCommitInfo as tx[0], which is not an sdk.Tx, so the
+	// tx-verifying ProcessProposal must only see the transactions after it.
 	app.evmPrepareProposal = proposalHandler.PrepareProposalHandler()
+	app.evmProcessProposal = proposalHandler.ProcessProposalHandler()
 	app.SetPrepareProposal(app.evmPrepareProposal)
+	app.SetProcessProposal(app.evmProcessProposal)
 	app.SetInsertTxHandler(insertTxHandler)
 	app.SetReapTxsHandler(reapTxsHandler)
 	app.SetCheckTxHandler(checkTxHandler)
