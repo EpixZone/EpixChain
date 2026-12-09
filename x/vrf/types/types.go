@@ -196,7 +196,16 @@ func (m *RandomBeacon) Unmarshal(dAtA []byte) error {
 					break
 				}
 			}
-			postIndex := iNdEx + int(stringLen) //nolint:gosec // G115
+			// A length above MaxInt64 turns negative here, and adding a
+			// huge length can wrap. Both must be rejected before slicing.
+			intStringLen := int(stringLen) //nolint:gosec // G115
+			if intStringLen < 0 {
+				return fmt.Errorf("proto: negative length found during unmarshaling")
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return fmt.Errorf("proto: negative length found during unmarshaling")
+			}
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
@@ -218,7 +227,16 @@ func (m *RandomBeacon) Unmarshal(dAtA []byte) error {
 					break
 				}
 			}
-			postIndex := iNdEx + int(stringLen) //nolint:gosec // G115
+			// A length above MaxInt64 turns negative here, and adding a
+			// huge length can wrap. Both must be rejected before slicing.
+			intStringLen := int(stringLen) //nolint:gosec // G115
+			if intStringLen < 0 {
+				return fmt.Errorf("proto: negative length found during unmarshaling")
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return fmt.Errorf("proto: negative length found during unmarshaling")
+			}
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
@@ -584,6 +602,9 @@ func (m *GenesisState) Unmarshal(dAtA []byte) error {
 				return fmt.Errorf("proto: negative length found during unmarshaling")
 			}
 			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return fmt.Errorf("proto: negative length found during unmarshaling")
+			}
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
@@ -611,6 +632,9 @@ func (m *GenesisState) Unmarshal(dAtA []byte) error {
 				return fmt.Errorf("proto: negative length found during unmarshaling")
 			}
 			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return fmt.Errorf("proto: negative length found during unmarshaling")
+			}
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}

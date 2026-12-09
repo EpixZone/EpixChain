@@ -227,6 +227,9 @@ func (m *QueryGetBeaconResponse) Unmarshal(dAtA []byte) error {
 				return fmt.Errorf("proto: negative length found during unmarshaling")
 			}
 			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return fmt.Errorf("proto: negative length found during unmarshaling")
+			}
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
@@ -374,6 +377,9 @@ func (m *QueryLatestBeaconResponse) Unmarshal(dAtA []byte) error {
 				return fmt.Errorf("proto: negative length found during unmarshaling")
 			}
 			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return fmt.Errorf("proto: negative length found during unmarshaling")
+			}
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
@@ -517,6 +523,9 @@ func (m *QueryParamsResponse) Unmarshal(dAtA []byte) error {
 				return fmt.Errorf("proto: negative length found during unmarshaling")
 			}
 			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return fmt.Errorf("proto: negative length found during unmarshaling")
+			}
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
