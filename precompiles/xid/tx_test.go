@@ -419,6 +419,46 @@ func (s *TxTestSuite) TestReverseResolve_FallbackGasDoesNotGrowWithNameCount() {
 	s.Require().Equal(few, many)
 }
 
+// reverseResolveBech32 takes any bech32 address. The owner index is keyed by
+// 20 bytes of the owner, so an address of another length used to resolve to
+// the name of the 20-byte account that shares those bytes.
+func (s *TxTestSuite) TestReverseResolveBech32_OnlyTheExactOwner() {
+	resolve := func(address string) (string, string) {
+		method := s.p.Methods[xid.ReverseResolveBech32Method]
+		bz, err := s.p.ReverseResolveBech32(s.ctx, &method, []interface{}{address})
+		s.Require().NoError(err)
+		out, err := method.Outputs.Unpack(bz)
+		s.Require().NoError(err)
+		return out[0].(string), out[1].(string)
+	}
+
+	// s.owner (20 bytes) owns alice.epix.
+	name, tld := resolve(s.owner.String())
+	s.Require().Equal("alice", name)
+	s.Require().Equal("epix", tld)
+
+	// A 32-byte address that starts with the owner's bytes owns nothing.
+	long := sdk.AccAddress(append(append([]byte{}, s.owner.Bytes()...), []byte("twelve_bytes")...))
+	name, tld = resolve(long.String())
+	s.Require().Empty(name)
+	s.Require().Empty(tld)
+
+	// A 12-byte address is padded with zeros to a 20-byte account that owns
+	// a name.
+	s.caller = common.HexToAddress("0x0000000000000000aabbccddeeff00112233aabb")
+	s.Require().NoError(s.call(xid.RegisterMethod, "padded", "epix"))
+	name, _ = resolve(sdk.AccAddress(s.caller.Bytes()).String())
+	s.Require().Equal("padded", name)
+	name, tld = resolve(sdk.AccAddress(s.caller.Bytes()[8:]).String())
+	s.Require().Empty(name)
+	s.Require().Empty(tld)
+
+	// The primary name of the owner is untouched by the lookups above.
+	_, primary, found := s.keeper.GetPrimaryNameEntry(s.ctx, s.owner)
+	s.Require().True(found)
+	s.Require().Equal("alice", primary)
+}
+
 func (s *TxTestSuite) TestRegister_EmitsNormalizedName() {
 	// SetupTest registered "Alice"."EPIX"; the NameRegistered log must carry
 	// the stored (lowercase) name and TLD.

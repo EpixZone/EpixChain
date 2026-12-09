@@ -96,3 +96,76 @@ func TestTransferName_LongOwnerCanStillTransferAway(t *testing.T) {
 	require.False(t, hasPrimary)
 	require.Equal(t, uint64(1), k.GetOwnerCount(ctx, rescuer))
 }
+
+// The owner index and the primary name are keyed by 20 bytes of the owner:
+// a longer address is cut and a shorter one is padded with zeros. A lookup
+// for an address of another length used to return the names of the 20-byte
+// account that shares those bytes. The lookups now compare the full owner.
+func TestOwnerLookups_DoNotMixAddressesOfDifferentLength(t *testing.T) {
+	ctx, k, owner := newTreeResetKeeper(t, "alice")
+	long := sdk.AccAddress(append(append([]byte{}, owner.Bytes()...), []byte("twelve_bytes")...))
+	require.Len(t, long.Bytes(), 32)
+
+	// A 20-byte account whose first 8 bytes are zero, and the 12-byte
+	// address that is padded to it.
+	padded := sdk.AccAddress(append(make([]byte, 8), []byte("twelve_bytes")...))
+	short := sdk.AccAddress([]byte("twelve_bytes"))
+	_, err := k.RegisterNameRecord(ctx, padded, "epix", "padded")
+	require.NoError(t, err)
+
+	// A name that a longer address holds, which an earlier binary allowed.
+	victim := sdk.AccAddress([]byte("victim______________"))
+	longOwner := sdk.AccAddress(append(append([]byte{}, victim.Bytes()...), []byte("extra_bytes_")...))
+	k.SetNameRecord(ctx, types.NameRecord{Name: "old", Tld: "epix", Owner: longOwner.String()})
+	k.SetOwnerIndex(ctx, longOwner, "epix", "old")
+	k.IncrementOwnerCount(ctx, longOwner)
+	k.SetPrimaryNameEntry(ctx, longOwner, "epix", "old")
+	k.UpdateDomainInTree(ctx, "epix", "old")
+
+	// names returns what the three ways to list or resolve an address give.
+	// It runs on a cache of the state, as a query does.
+	names := func(addr sdk.AccAddress) (list []string, first string, byOwner []string, reverse string) {
+		qctx, _ := ctx.CacheContext()
+		for _, record := range k.GetNamesByOwnerAddr(qctx, addr) {
+			list = append(list, record.Name)
+		}
+		if record, found := k.GetFirstNameByOwnerAddr(qctx, addr); found {
+			first = record.Name
+		}
+		res, err := k.GetNamesByOwner(qctx, &types.QueryGetNamesByOwnerRequest{Owner: addr.String()})
+		require.NoError(t, err)
+		for _, record := range res.Names {
+			byOwner = append(byOwner, record.Name)
+		}
+		rev, err := k.ReverseResolve(qctx, &types.QueryReverseResolveRequest{Address: addr.String()})
+		require.NoError(t, err)
+		if rev.PrimaryName != nil {
+			reverse = rev.PrimaryName.Name
+		}
+		return list, first, byOwner, reverse
+	}
+
+	for _, tc := range []struct {
+		label string
+		addr  sdk.AccAddress
+		want  string // the one name the address owns, or "" for none
+	}{
+		{"the 20-byte owner", owner, "alice"},
+		{"a longer address that starts with the owner's bytes", long, ""},
+		{"the zero-prefixed 20-byte account", padded, "padded"},
+		{"the 12-byte address padded to it", short, ""},
+		{"the 20-byte account under a long owner", victim, ""},
+		{"the long owner of an old name", longOwner, "old"},
+	} {
+		list, first, byOwner, reverse := names(tc.addr)
+		if tc.want == "" {
+			require.Empty(t, list, tc.label)
+			require.Empty(t, byOwner, tc.label)
+		} else {
+			require.Equal(t, []string{tc.want}, list, tc.label)
+			require.Equal(t, []string{tc.want}, byOwner, tc.label)
+		}
+		require.Equal(t, tc.want, first, tc.label)
+		require.Equal(t, tc.want, reverse, tc.label)
+	}
+}

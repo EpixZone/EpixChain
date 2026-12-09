@@ -212,6 +212,8 @@ func TestGenesis_OwnerCountDoesNotDependOnMapOrder(t *testing.T) {
 		xid.InitGenesis(ctx, k, gen)
 		require.Equal(t, uint64(3), k.GetOwnerCount(ctx, genBob), "import %d", i)
 		require.Equal(t, uint64(1), k.GetOwnerCount(ctx, genAlice))
-		require.Len(t, k.GetNamesByOwnerAddr(ctx, genBob), 3)
+		// The count key is shared, but each address lists only its own names.
+		require.Len(t, k.GetNamesByOwnerAddr(ctx, genBob), 2)
+		require.Len(t, k.GetNamesByOwnerAddr(ctx, long), 1)
 	}
 }

@@ -117,8 +117,11 @@ func (k Keeper) GetNamesByOwnerAddr(ctx sdk.Context, owner sdk.AccAddress) []typ
 			continue
 		}
 
+		// The index key holds 20 bytes of the owner. Compare the full
+		// owner, so an address of another length that shares those bytes
+		// does not get this account's names, or the other way round.
 		record, found := k.GetNameRecord(ctx, tld, name)
-		if found {
+		if found && record.Owner == owner.String() {
 			records = append(records, record)
 		}
 	}
@@ -140,7 +143,8 @@ func (k Keeper) GetFirstNameByOwnerAddr(ctx sdk.Context, owner sdk.AccAddress) (
 		if !ok {
 			continue
 		}
-		if record, found := k.GetNameRecord(ctx, tld, name); found {
+		// The owner is compared for the same reason as in GetNamesByOwnerAddr.
+		if record, found := k.GetNameRecord(ctx, tld, name); found && record.Owner == owner.String() {
 			return record, true
 		}
 	}
@@ -318,8 +322,9 @@ func (k Keeper) GetNamesByOwnerPaginated(ctx sdk.Context, owner sdk.AccAddress, 
 		tld := string(key[1 : 1+tldLen])
 		name := string(key[1+tldLen:])
 
+		// The owner is compared for the same reason as in GetNamesByOwnerAddr.
 		record, found := k.GetNameRecord(ctx, tld, name)
-		if found {
+		if found && record.Owner == owner.String() {
 			records = append(records, record)
 		}
 		return nil
