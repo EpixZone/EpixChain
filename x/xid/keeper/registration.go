@@ -40,6 +40,11 @@ func (k Keeper) RegisterNameRecord(ctx sdk.Context, ownerAddr sdk.AccAddress, tl
 	name = types.NormalizeName(name)
 	tld = types.NormalizeTLD(tld)
 
+	// The owner keys hold 20 address bytes, so only a 20-byte address can own a name.
+	if err := types.ValidateOwnerAddress(ownerAddr); err != nil {
+		return err
+	}
+
 	// Validate name
 	if err := types.ValidateName(name); err != nil {
 		return err
@@ -135,6 +140,14 @@ func (k Keeper) TransferNameRecord(ctx sdk.Context, currentOwner, newOwner sdk.A
 	// Normalize
 	name = types.NormalizeName(name)
 	tld = types.NormalizeTLD(tld)
+
+	// The owner keys hold 20 address bytes. A longer new owner would be
+	// indexed, counted and set as primary under the 20-byte address its first
+	// bytes spell, an account that never agreed to hold the name. The sender
+	// is not checked, so a name already held by a longer address can leave it.
+	if err := types.ValidateOwnerAddress(newOwner); err != nil {
+		return err
+	}
 
 	// Get the name record
 	record, found := k.GetNameRecord(ctx, tld, name)

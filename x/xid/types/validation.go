@@ -6,7 +6,25 @@ import (
 	"math/big"
 	"regexp"
 	"strings"
+
+	errortypes "github.com/cosmos/cosmos-sdk/types/errors"
 )
+
+// OwnerAddressLength is the byte length of an address that can own a name.
+// The owner index, owner count and primary name keys hold exactly this many
+// address bytes.
+const OwnerAddressLength = 20
+
+// ValidateOwnerAddress checks that an address can own a name. Bech32 decoding
+// accepts addresses of up to 255 bytes, but the owner keys keep 20 bytes: a
+// longer owner would be indexed under the 20-byte address its first bytes
+// spell, and a shorter one under a zero-padded address.
+func ValidateOwnerAddress(addr []byte) error {
+	if len(addr) != OwnerAddressLength {
+		return errortypes.ErrInvalidAddress.Wrapf("a name owner address must be %d bytes, got %d", OwnerAddressLength, len(addr))
+	}
+	return nil
+}
 
 // nameRegex matches lowercase alphanumeric names with hyphens (no leading/trailing hyphens)
 var nameRegex = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?$`)

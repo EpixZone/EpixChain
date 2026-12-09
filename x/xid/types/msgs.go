@@ -29,7 +29,11 @@ func (msg *MsgRegisterName) GetSigners() []sdk.AccAddress {
 
 // ValidateBasic performs stateless validation for MsgRegisterName.
 func (msg *MsgRegisterName) ValidateBasic() error {
-	if _, err := sdk.AccAddressFromBech32(msg.Owner); err != nil {
+	ownerAddr, err := sdk.AccAddressFromBech32(msg.Owner)
+	if err != nil {
+		return err
+	}
+	if err := ValidateOwnerAddress(ownerAddr); err != nil {
 		return err
 	}
 	if err := ValidateName(msg.Name); err != nil {
@@ -51,6 +55,9 @@ func (msg *MsgTransferName) ValidateBasic() error {
 	}
 	newOwnerAddr, err := sdk.AccAddressFromBech32(msg.NewOwner)
 	if err != nil {
+		return err
+	}
+	if err := ValidateOwnerAddress(newOwnerAddr); err != nil {
 		return err
 	}
 	if msg.Owner == msg.NewOwner {
