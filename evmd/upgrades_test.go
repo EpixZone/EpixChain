@@ -1,6 +1,9 @@
 package evmd
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -174,4 +177,69 @@ func TestUpgradeV076PrunesOldXIDAttestations(t *testing.T) {
 	require.EqualValues(t, 1, app.XIDKeeper.GetAttestationCount(ctx, currentDigest))
 	_, found = app.XIDKeeper.GetDigestBlockTime(ctx, currentDigest)
 	require.True(t, found)
+}
+
+// The number of leftover sets follows the number of precompile writes before
+// the upgrade, not the number of names. With 21 validators a set holds 44
+// keys. 2,400 old digests hold more than 100,000 keys, and the handler must
+// remove all of them in the upgrade block.
+func TestUpgradeV076PrunesTheSetsOfThousandsOfOldDigests(t *testing.T) {
+	configurator := evmtypes.NewEVMConfigurator()
+	configurator.ResetTestConfig()
+	t.Cleanup(configurator.ResetTestConfig)
+
+	chainID := testconstants.ExampleChainID
+	app := Setup(t, chainID.ChainID, chainID.EVMChainID)
+
+	const upgradeHeight = 2
+	ctx := app.NewContextLegacy(false, cmtproto.Header{Height: upgradeHeight, ChainID: chainID.ChainID}).
+		WithHeaderInfo(header.Info{Height: upgradeHeight, ChainID: chainID.ChainID})
+
+	app.XIDKeeper.SetTLDConfig(ctx, xidtypes.TLDConfig{Tld: "epix", Enabled: true, PriceTiers: []xidtypes.PriceTier{{MaxLength: 64, Price: math.NewInt(1)}}})
+	owner := sdk.AccAddress([]byte("owner_______________"))
+	require.NoError(t, evmtestutil.FundAccount(ctx, app.BankKeeper, owner, sdk.NewCoins(sdk.NewInt64Coin(testconstants.ExampleAttoDenom, 1000))))
+	_, err := app.XIDKeeper.RegisterNameRecord(ctx, owner, "epix", "aaa")
+	require.NoError(t, err)
+
+	const validators = 21
+	attest := func(digest string) {
+		for i := 0; i < validators; i++ {
+			app.XIDKeeper.SetAttestation(ctx, xidtypes.Attestation{ValidatorAddr: fmt.Sprintf("epix1validator%02d", i), Digest: digest, Signature: "auto:consensus", Height: 1})
+			app.XIDKeeper.IncrementAttestationCount(ctx, digest)
+			valcons := fmt.Sprintf("epixvalcons1validator%02d", i)
+			app.XIDKeeper.RecordSignedAttestation(ctx, xidtypes.Attestation{
+				ValidatorAddr: valcons, ValidatorConsAddr: valcons, Digest: digest, Signature: "aabb", Height: 1, VotingPower: 100,
+			})
+		}
+		app.XIDKeeper.SetDigestBlockTime(ctx, digest, 1786934336)
+	}
+
+	const oldDigests = 2400
+	const keysPerDigest = 2*validators + 2
+	require.Greater(t, oldDigests*keysPerDigest, 100_000)
+	require.LessOrEqual(t, oldDigests*keysPerDigest, xidAttestationPruneLimit)
+	digests := make([]string, 0, oldDigests)
+	for i := 0; i < oldDigests; i++ {
+		sum := sha256.Sum256([]byte(fmt.Sprintf("old digest %d", i)))
+		digest := hex.EncodeToString(sum[:])
+		attest(digest)
+		digests = append(digests, digest)
+	}
+	currentDigest := app.XIDKeeper.RecomputeAndStoreStateDigest(ctx)
+	attest(currentDigest)
+
+	plan := upgradetypes.Plan{Name: UpgradeName_v0_7_6, Height: upgradeHeight}
+	require.NoError(t, app.UpgradeKeeper.ApplyUpgrade(ctx, plan))
+
+	for _, digest := range digests {
+		require.Empty(t, app.XIDKeeper.GetAttestations(ctx, digest))
+		require.Zero(t, app.XIDKeeper.GetAttestationCount(ctx, digest))
+		_, found := app.XIDKeeper.GetDigestBlockTime(ctx, digest)
+		require.False(t, found)
+	}
+	// Nothing is left to delete, and the current digest keeps its set.
+	deleted, more := app.XIDKeeper.PruneAttestationsExcept(ctx, currentDigest, 1)
+	require.Zero(t, deleted)
+	require.False(t, more)
+	require.Len(t, app.XIDKeeper.GetAttestations(ctx, currentDigest), 2*validators)
 }

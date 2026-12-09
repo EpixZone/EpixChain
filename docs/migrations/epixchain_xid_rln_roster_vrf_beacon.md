@@ -190,8 +190,11 @@ pattern.
   - The upgrade log has the line `rebuilt the xID name tree` with the new
     digest and `changed=true` or `changed=false`.
 - What the attestation cleanup changes:
-  - It deletes at most 100,000 keys in the upgrade block. With 21 validators
-    a digest holds about 44 keys.
+  - It deletes at most 1,000,000 keys in the upgrade block. Every block
+    with an xID precompile write that changed the digest left one set
+    behind, so the number of sets follows the number of such writes, not the
+    number of names. With 21 validators a set holds about 44 keys, so the
+    limit covers about 22,000 old digests.
   - The upgrade log has the line `removed xID attestations of old digests`
     with the number of keys. If it says `more_left=true`, the rest stays in
     the store. Count the leftover keys on a mainnet export before the

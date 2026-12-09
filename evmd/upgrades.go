@@ -68,7 +68,13 @@ const UpgradeName_v0_7_6 = "v0.7.6"
 
 // xidAttestationPruneLimit is the most attestation keys the v0.7.6 upgrade
 // deletes in its block.
-const xidAttestationPruneLimit = 100_000
+//
+// It is sized by the number of xID precompile writes before the upgrade, not
+// by the number of names: every block with a precompile write that changed
+// the digest left the set of the replaced digest behind. With 21 validators
+// such a set holds about 44 keys (21 entries of each kind, a count and a
+// block time), so the limit covers about 22,000 old digests.
+const xidAttestationPruneLimit = 1_000_000
 
 // UpgradeName is the current upgrade (for store upgrades)
 const UpgradeName = UpgradeName_v0_7_2
@@ -369,11 +375,12 @@ func (app *EVMD) RegisterUpgradeHandlers() {
 
 			// Until now a precompile write did not clear the attestations of
 			// the digest it replaced, so every such digest still has its set
-			// in the store. Remove all but the current digest's. The limit
-			// bounds the work of this block: with 21 validators a digest
-			// holds about 44 keys, so it covers more than 2,000 old digests
-			// (mainnet has about 450 names). Anything over the limit stays
-			// in the store and is reported in the log.
+			// in the store: one set per block with a precompile write that
+			// changed the digest, however few names there are. Remove all
+			// but the current digest's. The limit bounds the work of this
+			// block (see xidAttestationPruneLimit for what it covers).
+			// Anything over the limit stays in the store and is reported in
+			// the log.
 			pruned, more := app.XIDKeeper.PruneAttestationsExcept(sdkCtx, newDigest, xidAttestationPruneLimit)
 			sdkCtx.Logger().Info("- removed xID attestations of old digests", "keys", pruned, "more_left", more)
 
