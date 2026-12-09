@@ -64,6 +64,34 @@ suitable for high-value outcomes. `precompiles/vrf/README.md` says what
 contracts can use it for and shows the commit, then settle at a later height
 pattern.
 
+### x/vrf fixes
+
+- `lookback_blocks` must be between 1 and 100000. A larger value is rejected
+  in `MsgUpdateParams` and in genesis. Before, a value above the chain height
+  turned pruning off and one beacon per block was kept forever.
+- Pruning removes at most 1000 beacons per block, oldest first. With one
+  beacon expiring per block nothing changes in normal operation. After
+  `lookback_blocks` is lowered, or after a genesis import with many beacons,
+  the backlog is removed over several blocks. During that time `getBeacon`
+  can still return beacons older than the lookback window.
+- While `enabled` is false no beacon is written. The precompile's
+  `latestBeacon()` now reverts with "VRF beacon is disabled", and the
+  `LatestBeacon` query (gRPC, `GET /vrf/v1/beacon/latest`,
+  `epixd query vrf latest-beacon`) returns `FailedPrecondition`. Before, both
+  kept returning the last beacon written before the switch. `getBeacon`, `getMultiBlockBeacon` and the
+  `GetBeacon` query are unchanged and still serve stored heights.
+- `MsgUpdateParams` replaces all params. A proposal that leaves out
+  `enabled` sets it to false and turns the beacon off. Always write
+  `"enabled": true` together with `lookback_blocks`.
+- Genesis import only restores beacons below the height the chain starts at.
+  A genesis file from `export --for-zero-height`, or one whose
+  `initial_height` was edited down, carries beacons at heights the new chain
+  has not reached. Those are dropped. A normal export, which continues at the
+  next height, keeps all its beacons. Genesis validation also rejects a
+  beacon at height 0 and a beacon that is not hex.
+- `GET /vrf/v1/beacon/latest` works. It returned HTTP 400 on every node,
+  because the `/vrf/v1/beacon/{height}` route was matched first.
+
 ### Next validator set hash in the vote extension
 
 - `xid.v1.AttestationVoteExtension` gains `next_validators_hash` (field 9, 32
@@ -116,6 +144,11 @@ pattern.
   `LinkIdentity`/`SetRlnCommitment`, a changed precompile method, and a new
   reject rule in `VerifyVoteExtension`. Ship it in a coordinated upgrade at an
   agreed height.
+- The x/vrf fixes change results only in states mainnet has not been in:
+  `latestBeacon()` reverts only while the beacon is turned off, the pruning
+  limit only matters with more than 1000 expired beacons in one block, and
+  the `lookback_blocks` limit only rejects values above 100000. With the
+  beacon on, `latestBeacon()` costs the same gas as before.
 - The upgrade plan is named `v0.7.6` (`UpgradeName_v0_7_6` in
   `evmd/upgrades.go`). Its handler only runs the module migrations, and none
   is pending: a validator that reaches the upgrade height on a binary without
