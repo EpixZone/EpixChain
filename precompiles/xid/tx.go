@@ -184,6 +184,12 @@ func (p Precompile) UpdateProfile(
 		return nil, fmt.Errorf("caller is not the owner of %s.%s", name, tld)
 	}
 
+	// The method carries the avatar and the bio only. Metadata, which only
+	// MsgUpdateProfile can set, stays as stored.
+	if stored, found := p.xidKeeper.GetProfileRecord(ctx, tld, name); found {
+		profile.Metadata = stored.Metadata
+	}
+
 	p.xidKeeper.SetProfileRecord(ctx, tld, name, profile)
 
 	p.xidKeeper.UpdateDomainInTree(ctx, tld, name)
