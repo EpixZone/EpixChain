@@ -34,6 +34,15 @@ func readPageRequest(cmd *cobra.Command) (*query.PageRequest, error) {
 	if err != nil {
 		return nil, err
 	}
+	// The server cuts the limit to queryPageSize but keeps the offset, and a
+	// limit of 0 means queryPageSize to it. --page is turned into an offset
+	// here, so it has to count in the limit the server will use. Without
+	// this, --limit 50 --page 2 skipped records 10 to 49.
+	if limit, _ := flagSet.GetUint64(flags.FlagLimit); limit == 0 || limit > queryPageSize {
+		if err := flagSet.Set(flags.FlagLimit, strconv.Itoa(queryPageSize)); err != nil {
+			return nil, err
+		}
+	}
 	return client.ReadPageRequest(flagSet)
 }
 

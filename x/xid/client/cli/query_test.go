@@ -56,6 +56,30 @@ func TestPagedQueries_ReadThePaginationFlags(t *testing.T) {
 			require.EqualValues(t, 2*queryPageSize, pageReq.Offset)
 			require.True(t, pageReq.CountTotal)
 
+			// a limit above the server's page size does not make --page skip records
+			cmd = newCmd()
+			require.NoError(t, cmd.ParseFlags([]string{"--" + flags.FlagLimit, "50", "--" + flags.FlagPage, "2"}))
+			pageReq, err = readPageRequest(cmd)
+			require.NoError(t, err)
+			require.EqualValues(t, queryPageSize, pageReq.Limit)
+			require.EqualValues(t, queryPageSize, pageReq.Offset)
+
+			// limit 0 means the server's page size
+			cmd = newCmd()
+			require.NoError(t, cmd.ParseFlags([]string{"--" + flags.FlagLimit, "0", "--" + flags.FlagPage, "3"}))
+			pageReq, err = readPageRequest(cmd)
+			require.NoError(t, err)
+			require.EqualValues(t, queryPageSize, pageReq.Limit)
+			require.EqualValues(t, 2*queryPageSize, pageReq.Offset)
+
+			// a smaller limit is kept
+			cmd = newCmd()
+			require.NoError(t, cmd.ParseFlags([]string{"--" + flags.FlagLimit, "4", "--" + flags.FlagPage, "3"}))
+			pageReq, err = readPageRequest(cmd)
+			require.NoError(t, err)
+			require.EqualValues(t, 4, pageReq.Limit)
+			require.EqualValues(t, 8, pageReq.Offset)
+
 			cmd = newCmd()
 			require.NoError(t, cmd.ParseFlags([]string{"--" + flags.FlagPageKey, "not base64!"}))
 			_, err = readPageRequest(cmd)
