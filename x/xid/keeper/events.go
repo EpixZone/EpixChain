@@ -6,6 +6,7 @@ import (
 
 	"github.com/cosmos/evm/x/xid/types"
 
+	storetypes "github.com/cosmos/cosmos-sdk/store/v2/types"
 	sdk "github.com/cosmos/cosmos-sdk/types"
 )
 
@@ -111,12 +112,22 @@ func emitRlnCommitmentSet(ctx sdk.Context, tld, name, address, commitment, previ
 
 // emitAttestationSubmitted reports a stored attestation with the count and
 // the finality of its digest after it.
+//
+// The two values are read for the event only, outside the transaction's gas
+// meter. The cost of reading them depends on how many validators have
+// attested the digest, which a gas estimate made a block earlier cannot see:
+// right after a digest change the next blocks add about two entries per
+// validator. The work is bounded: it runs once per stored attestation, which
+// only a bonded validator that has not attested the digest can submit.
 func (k Keeper) emitAttestationSubmitted(ctx sdk.Context, validator, digest string) {
+	unmetered := ctx.WithGasMeter(storetypes.NewInfiniteGasMeter())
+	count := k.GetAttestationCount(unmetered, digest)
+	finalized := k.IsDigestFinalized(unmetered, digest)
 	ctx.EventManager().EmitEvent(sdk.NewEvent(
 		"xid_attestation_submitted",
 		sdk.NewAttribute("validator", validator),
 		sdk.NewAttribute("digest", digest),
-		sdk.NewAttribute("count", fmt.Sprintf("%d", k.GetAttestationCount(ctx, digest))),
-		sdk.NewAttribute("finalized", fmt.Sprintf("%t", k.IsDigestFinalized(ctx, digest))),
+		sdk.NewAttribute("count", fmt.Sprintf("%d", count)),
+		sdk.NewAttribute("finalized", fmt.Sprintf("%t", finalized)),
 	))
 }

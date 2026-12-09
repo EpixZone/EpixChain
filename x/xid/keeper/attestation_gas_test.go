@@ -2,6 +2,7 @@ package keeper_test
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -9,6 +10,7 @@ import (
 	"github.com/cosmos/evm/x/xid/types"
 
 	storetypes "github.com/cosmos/cosmos-sdk/store/v2/types"
+	sdk "github.com/cosmos/cosmos-sdk/types"
 )
 
 // A write's gas must not depend on how many validators had already signed the
@@ -82,4 +84,72 @@ func TestUpdateDomainInTreeKeepsAttestationsWhenTheDigestIsUnchanged(t *testing.
 	require.Zero(t, k.GetAttestationCount(ctx, before.Digest))
 	_, ok = k.GetDigestBlockTime(ctx, before.Digest)
 	require.False(t, ok)
+}
+
+// The gas of a submitted attestation must not grow with the number of
+// validators that have attested the digest. The event of the attestation
+// reports the count and the finality of the digest, and reading the finality
+// walks every entry of the digest. Right after a digest change the next two
+// blocks add about two entries per validator, so an attestation estimated
+// before them ran out of gas when it was charged for that walk.
+func TestSubmitAttestationGasDoesNotGrowWithAttestations(t *testing.T) {
+	const validators = 21
+	digest := strings.Repeat("ab", 32)
+
+	// attest submits the attestation of the last validator after the first
+	// `attested` validators have their entries, and returns the gas it used
+	// and its event.
+	attest := func(attested int) (uint64, sdk.Event) {
+		staking := &fakeStaking{}
+		vals := make([]fakeValidator, 0, validators)
+		for i := 0; i < validators; i++ {
+			vals = append(vals, staking.add(fmt.Sprintf("v%02d", i), 10))
+		}
+		ctx, k := newStakingKeeper(t, staking)
+		k.SetStateDigest(ctx, types.StateDigest{Digest: digest, Height: 100})
+		k.SetAttestationConfig(ctx, types.AttestationConfig{Enabled: true})
+
+		// What the chain records by itself for a validator that committed:
+		// an entry at the start of the next block, and the entry of its
+		// signed vote extension one block later.
+		for _, v := range vals[:attested] {
+			k.SetAttestation(ctx, types.Attestation{ValidatorAddr: v.acc.String(), Digest: digest, Signature: "auto:consensus", Height: 101})
+			k.IncrementAttestationCount(ctx, digest)
+			k.RecordSignedAttestation(ctx, signedAttestation(v, digest, 102, 10))
+		}
+
+		ctx = ctx.WithGasMeter(storetypes.NewInfiniteGasMeter()).WithEventManager(sdk.NewEventManager())
+		last := vals[validators-1]
+		require.NoError(t, k.SubmitAttestation(ctx, &types.MsgAttestStateDigest{Signer: last.acc.String(), Digest: digest, Signature: "aabb"}))
+
+		var events []sdk.Event
+		for _, ev := range ctx.EventManager().Events() {
+			if ev.Type == "xid_attestation_submitted" {
+				events = append(events, ev)
+			}
+		}
+		require.Len(t, events, 1)
+		return ctx.GasMeter().GasConsumed(), events[0]
+	}
+	attribute := func(ev sdk.Event, key string) string {
+		attr, ok := ev.GetAttribute(key)
+		require.True(t, ok, key)
+		return attr.Value
+	}
+
+	noneGas, noneEvent := attest(0)
+	oneGas, _ := attest(1)
+	manyGas, manyEvent := attest(validators - 1)
+	require.Equal(t, oneGas, manyGas)
+	// The first attestation of a digest finds no stored counter. Every later
+	// one reads the 8 byte counter before it adds to it, which is the only
+	// difference and does not grow.
+	counterRead := storetypes.KVGasConfig().ReadCostPerByte * 8
+	require.Equal(t, noneGas+counterRead, manyGas)
+
+	// The event still reports the count and the finality after the attestation.
+	require.Equal(t, "1", attribute(noneEvent, "count"))
+	require.Equal(t, "false", attribute(noneEvent, "finalized"))
+	require.Equal(t, fmt.Sprintf("%d", validators), attribute(manyEvent, "count"))
+	require.Equal(t, "true", attribute(manyEvent, "finalized"))
 }
