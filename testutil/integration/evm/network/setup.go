@@ -480,7 +480,9 @@ func setDefaultMintGenesisState(cosmosEVMApp evm.EvmApp, genesisState testutil.G
 func setDefaultEpixMintGenesisState(cosmosEVMApp evm.EvmApp, genesisState testutil.GenesisState) testutil.GenesisState {
 	epixmintGen := epixminttypes.DefaultGenesisState()
 	epixmintGen.Params.MintDenom = testconstants.ExampleAttoDenom
-	epixmintGen.Params.InitialAnnualMintAmount = sdkmath.ZeroInt()
+	// 1 aepix per year rounds down to nothing per block. Zero itself is not a
+	// valid param value.
+	epixmintGen.Params.InitialAnnualMintAmount = sdkmath.OneInt()
 	genesisState[epixminttypes.ModuleName] = cosmosEVMApp.AppCodec().MustMarshalJSON(epixmintGen)
 	return genesisState
 }

@@ -38,12 +38,16 @@ The EpixMint module controls token emission with the following parameters:
 | `max_supply` | string | Maximum total supply | 42B EPIX |
 | `community_pool_rate` | string | Community pool allocation | 0.02 (2%) |
 | `staking_rewards_rate` | string | Staking rewards allocation | 0.98 (98%) |
+| `min_validator_self_delegation` | string | Minimum self-delegation to create a validator | 1,000,000 EPIX |
 
 ### Parameter Format Notes
 
 - Amounts are in extended precision (multiply by 10^18)
 - Rates are decimal strings (e.g., "0.25" for 25%)
-- All parameters must be included in proposals
+- All eight parameters must be included in every proposal. `MsgUpdateParams` replaces the whole parameter set, and a parameter left out of the JSON is read as zero.
+- The chain rejects a proposal where `initial_annual_mint_amount`, `max_supply`, `min_validator_self_delegation` or `block_time_seconds` is zero.
+- Zero is a valid value for `annual_reduction_rate` (no decay) and `community_pool_rate`, so the chain cannot tell when one of these was left out. Check them by hand before you submit.
+- Copy the current values from `epixd query epixmint params` and change only the fields you mean to change.
 
 ### How EpixMint Automatically Adjusts
 
@@ -97,7 +101,8 @@ Create a JSON file with the following structure:
         "block_time_seconds": 6,
         "max_supply": "42000000000000000000000000000",
         "community_pool_rate": "0.020000000000000000",
-        "staking_rewards_rate": "0.980000000000000000"
+        "staking_rewards_rate": "0.980000000000000000",
+        "min_validator_self_delegation": "1000000000000000000000000"
       }
     }
   ],
@@ -112,7 +117,7 @@ Create a JSON file with the following structure:
 
 - **@type**: Must be `/epixmint.v1.MsgUpdateParams`
 - **authority**: Governance module address (fixed)
-- **params**: All EpixMint parameters (all required)
+- **params**: All eight EpixMint parameters. Copy the ones you do not want to change from `epixd query epixmint params`.
 - **deposit**: Minimum 10,000 EPIX in extended precision
 - **title**: Clear, descriptive title
 - **summary**: Detailed explanation of changes
@@ -240,7 +245,8 @@ Save as `docs/block-time-proposal.json`:
         "block_time_seconds": 2,
         "max_supply": "42000000000000000000000000000",
         "community_pool_rate": "0.020000000000000000",
-        "staking_rewards_rate": "0.980000000000000000"
+        "staking_rewards_rate": "0.980000000000000000",
+        "min_validator_self_delegation": "1000000000000000000000000"
       }
     }
   ],

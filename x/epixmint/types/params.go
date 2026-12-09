@@ -101,8 +101,10 @@ func validateInitialAnnualMintAmount(i interface{}) error {
 		return fmt.Errorf("initial annual mint amount cannot be nil")
 	}
 
-	if v.IsNegative() {
-		return fmt.Errorf("initial annual mint amount cannot be negative: %s", v)
+	// Zero is what a field left out of a MsgUpdateParams arrives as, so it is
+	// rejected. Use 1 to switch emission off: it rounds to nothing per block.
+	if !v.IsPositive() {
+		return fmt.Errorf("initial annual mint amount must be positive: %s", v)
 	}
 
 	return nil
@@ -156,8 +158,10 @@ func validateMaxSupply(i interface{}) error {
 		return fmt.Errorf("max supply cannot be nil")
 	}
 
-	if v.IsNegative() {
-		return fmt.Errorf("max supply cannot be negative: %s", v)
+	// Zero is what a field left out of a MsgUpdateParams arrives as, so it is
+	// rejected.
+	if !v.IsPositive() {
+		return fmt.Errorf("max supply must be positive: %s", v)
 	}
 
 	return nil
@@ -215,8 +219,11 @@ func validateMinValidatorSelfDelegation(i interface{}) error {
 		return fmt.Errorf("min validator self delegation cannot be nil")
 	}
 
-	if v.IsNegative() {
-		return fmt.Errorf("min validator self delegation cannot be negative: %s", v)
+	// Zero is what a field left out of a MsgUpdateParams arrives as, so it is
+	// rejected. Use 1 for no real minimum: staking already requires a
+	// positive min_self_delegation.
+	if !v.IsPositive() {
+		return fmt.Errorf("min validator self delegation must be positive: %s", v)
 	}
 
 	return nil

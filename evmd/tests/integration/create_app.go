@@ -100,7 +100,9 @@ func SetupEvmd() (ibctesting.TestingApp, map[string]json.RawMessage) {
 	// faster than they spend it, producing a negative-coin panic).
 	epixmintGen := epixminttypes.DefaultGenesisState()
 	epixmintGen.Params.MintDenom = constants.ExampleAttoDenom
-	epixmintGen.Params.InitialAnnualMintAmount = math.ZeroInt()
+	// 1 aepix per year rounds down to nothing per block. Zero itself is not a
+	// valid param value.
+	epixmintGen.Params.InitialAnnualMintAmount = math.OneInt()
 	genesisState[epixminttypes.ModuleName] = app.AppCodec().MustMarshalJSON(epixmintGen)
 
 	return app, genesisState

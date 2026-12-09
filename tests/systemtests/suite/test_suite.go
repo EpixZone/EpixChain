@@ -244,8 +244,9 @@ func setupTestDenomMetadata(t *testing.T) func(genesis []byte) []byte {
 		// MsgCreateValidator whose self-delegation is below epixmint's network
 		// minimum (1,000,000 EPIX in prod). The systemtest framework funds its
 		// validators with a tiny stake, so its genesis gentx would be rejected and
-		// the chain would never start. Relax the minimum to 0 for system tests.
-		genesis, err = sjson.SetBytes(genesis, "app_state.epixmint.params.min_validator_self_delegation", "0")
+		// the chain would never start. Relax the minimum to 1 for system tests
+		// (zero is not a valid param value).
+		genesis, err = sjson.SetBytes(genesis, "app_state.epixmint.params.min_validator_self_delegation", "1")
 		require.NoError(t, err)
 
 		return genesis

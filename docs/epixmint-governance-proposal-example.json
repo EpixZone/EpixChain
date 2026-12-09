@@ -10,7 +10,8 @@
         "block_time_seconds": 2,
         "max_supply": "42000000000000000000000000000",
         "community_pool_rate": "0.020000000000000000",
-        "staking_rewards_rate": "0.980000000000000000"
+        "staking_rewards_rate": "0.980000000000000000",
+        "min_validator_self_delegation": "1000000000000000000000000"
       }
     }
   ],

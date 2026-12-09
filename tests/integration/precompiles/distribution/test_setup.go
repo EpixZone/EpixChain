@@ -104,7 +104,9 @@ func (s *PrecompileTestSuite) SetupTest() {
 	// behavior is covered separately in tests/integration/precompiles/distribution/test_epixmint.go.
 	epixmintGen := epixminttypes.DefaultGenesisState()
 	epixmintGen.Params.MintDenom = testconstants.ExampleAttoDenom
-	epixmintGen.Params.InitialAnnualMintAmount = sdkmath.ZeroInt()
+	// 1 aepix per year rounds down to nothing per block. Zero itself is not a
+	// valid param value.
+	epixmintGen.Params.InitialAnnualMintAmount = sdkmath.OneInt()
 	customGen[epixminttypes.ModuleName] = epixmintGen
 
 	operatorsAddr := make([]sdk.AccAddress, 3)
