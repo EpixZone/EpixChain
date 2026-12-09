@@ -818,6 +818,52 @@ func (k Keeper) GetLinkedIdentityOwner(ctx sdk.Context, address string) (tld, na
 	return entry.Tld, entry.Name, true
 }
 
+// IterateRemovedIdentities calls cb for every identity address whose record
+// was removed from its name, in reverse index key order, until cb returns
+// true. What is left of such an identity is its reverse index entry, which
+// keeps the address bound to the name.
+//
+// An entry names its address when it was written or its identity was removed
+// by v0.7.6 or later. An entry without an address is skipped: it belongs to
+// an identity linked by an earlier binary whose record still exists.
+func (k Keeper) IterateRemovedIdentities(ctx sdk.Context, cb func(types.RemovedIdentityEntry) bool) {
+	store := ctx.KVStore(k.storeKey)
+	iterator := storetypes.KVStorePrefixIterator(store, types.LinkedIdentityReversePrefix())
+	defer iterator.Close()
+
+	for ; iterator.Valid(); iterator.Next() {
+		var entry identityReverseEntry
+		if err := json.Unmarshal(iterator.Value(), &entry); err != nil || entry.Address == "" {
+			continue
+		}
+		if store.Has(types.LinkedIdentityKey(entry.Tld, entry.Name, entry.Address)) {
+			continue
+		}
+		if cb(types.RemovedIdentityEntry{Address: entry.Address, Tld: entry.Tld, Name: entry.Name}) {
+			return
+		}
+	}
+}
+
+// ImportRemovedIdentity writes the reverse index entry of a removed identity
+// from genesis, which binds the address to the name. It refuses an address
+// whose entry is already taken.
+func (k Keeper) ImportRemovedIdentity(ctx sdk.Context, removed types.RemovedIdentityEntry) error {
+	store := ctx.KVStore(k.storeKey)
+	revKey := types.LinkedIdentityReverseKey(removed.Address)
+	if bz := store.Get(revKey); bz != nil {
+		var existing identityReverseEntry
+		_ = json.Unmarshal(bz, &existing)
+		return types.ErrIdentityAlreadyLinked.Wrapf(
+			"removed address %s of %s.%s: its index entry is already bound to %s.%s",
+			removed.Address, removed.Name, removed.Tld, existing.Name, existing.Tld,
+		)
+	}
+	revBz, _ := json.Marshal(identityReverseEntry{Tld: removed.Tld, Name: removed.Name, Address: removed.Address})
+	store.Set(revKey, revBz)
+	return nil
+}
+
 // CountLinkedIdentities returns the number of linked identity records of a
 // name, active and revoked together.
 func (k Keeper) CountLinkedIdentities(ctx sdk.Context, tld, name string) int {
@@ -904,6 +950,26 @@ func (k Keeper) GetPrimaryNameEntry(ctx sdk.Context, owner sdk.AccAddress) (tld,
 		return "", "", false
 	}
 	return entry.Tld, entry.Name, true
+}
+
+// IteratePrimaryNames calls cb for every stored primary name entry, in owner
+// address order, until cb returns true.
+func (k Keeper) IteratePrimaryNames(ctx sdk.Context, cb func(owner sdk.AccAddress, tld, name string) bool) {
+	store := ctx.KVStore(k.storeKey)
+	pfx := types.PrimaryNamePrefix()
+	iterator := storetypes.KVStorePrefixIterator(store, pfx)
+	defer iterator.Close()
+
+	for ; iterator.Valid(); iterator.Next() {
+		var entry primaryNameEntry
+		if err := json.Unmarshal(iterator.Value(), &entry); err != nil {
+			continue
+		}
+		owner := sdk.AccAddress(iterator.Key()[len(pfx):])
+		if cb(owner, entry.Tld, entry.Name) {
+			return
+		}
+	}
 }
 
 // DeletePrimaryNameEntry removes the primary name mapping for an owner

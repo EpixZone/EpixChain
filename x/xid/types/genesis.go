@@ -15,8 +15,27 @@ func DefaultGenesisState() *GenesisState {
 		Tlds: []TLDConfig{
 			DefaultEpixTLD(),
 		},
-		Names: []NameEntry{},
+		Names:             []NameEntry{},
+		PrimaryNames:      []PrimaryNameEntry{},
+		TldFeesBurned:     []TLDFeesBurnedEntry{},
+		RemovedIdentities: []RemovedIdentityEntry{},
 	}
+}
+
+// ParseFeesBurned reads a burned fee total from genesis. An empty string is
+// zero, so a genesis file from before the totals were exported still loads.
+func ParseFeesBurned(amount string) (math.Int, error) {
+	if amount == "" {
+		return math.ZeroInt(), nil
+	}
+	value, ok := math.NewIntFromString(amount)
+	if !ok {
+		return math.Int{}, fmt.Errorf("invalid burned fee amount %q", amount)
+	}
+	if value.IsNegative() {
+		return math.Int{}, fmt.Errorf("burned fee amount %q is negative", amount)
+	}
+	return value, nil
 }
 
 // DefaultEpixTLD returns the default .epix TLD configuration
@@ -79,6 +98,7 @@ func (gs GenesisState) Validate() error {
 		}
 	}
 
+	nameOwners := make(map[string]string)
 	nameMap := make(map[string]bool)
 	// The identity reverse index and the RLN commitment index each hold one
 	// entry per key for the whole chain.
@@ -114,6 +134,7 @@ func (gs GenesisState) Validate() error {
 		if owner.String() != entry.Record.Owner {
 			return fmt.Errorf("name %q: owner %q is not in its canonical form %q", fullName, entry.Record.Owner, owner.String())
 		}
+		nameOwners[fullName] = entry.Record.Owner
 
 		// The DNS record key holds 16 bits of the record type and one record
 		// per type.
@@ -150,6 +171,66 @@ func (gs GenesisState) Validate() error {
 			}
 			commitmentHolders[identity.RlnCommitment] = fmt.Sprintf("identity %q of %s", identity.Address, fullName)
 		}
+	}
+
+	// A primary name must be a name its owner owns, and an owner has one
+	// entry. The entry key holds 20 address bytes.
+	primaryOwners := make(map[string]bool)
+	for _, primary := range gs.PrimaryNames {
+		fullName := primary.Name + "." + primary.Tld
+		owner, err := sdk.AccAddressFromBech32(primary.Owner)
+		if err != nil {
+			return fmt.Errorf("primary name %q: invalid owner %q: %w", fullName, primary.Owner, err)
+		}
+		if err := ValidateOwnerAddress(owner); err != nil {
+			return fmt.Errorf("primary name %q: owner %q: %w", fullName, primary.Owner, err)
+		}
+		if primaryOwners[string(owner)] {
+			return fmt.Errorf("primary name %q: owner %q has more than one primary name", fullName, primary.Owner)
+		}
+		primaryOwners[string(owner)] = true
+
+		nameOwner, found := nameOwners[fullName]
+		if !found {
+			return fmt.Errorf("primary name %q of %s is not a registered name", fullName, primary.Owner)
+		}
+		if nameOwner != primary.Owner {
+			return fmt.Errorf("primary name %q of %s is owned by %s", fullName, primary.Owner, nameOwner)
+		}
+	}
+
+	if _, err := ParseFeesBurned(gs.TotalFeesBurned); err != nil {
+		return fmt.Errorf("total_fees_burned: %w", err)
+	}
+	burnedTLDs := make(map[string]bool)
+	for _, burned := range gs.TldFeesBurned {
+		if !tldMap[burned.Tld] {
+			return fmt.Errorf("burned fees reference non-existent TLD %q", burned.Tld)
+		}
+		if burnedTLDs[burned.Tld] {
+			return fmt.Errorf("duplicate burned fees for TLD %q", burned.Tld)
+		}
+		burnedTLDs[burned.Tld] = true
+		if _, err := ParseFeesBurned(burned.Amount); err != nil {
+			return fmt.Errorf("burned fees of TLD %q: %w", burned.Tld, err)
+		}
+	}
+
+	// A removed identity has no record, only its reverse index entry, which
+	// no linked identity and no other removed identity may share.
+	for _, removed := range gs.RemovedIdentities {
+		fullName := removed.Name + "." + removed.Tld
+		if removed.Address == "" {
+			return fmt.Errorf("removed identity of %q has no address", fullName)
+		}
+		if !nameMap[fullName] {
+			return fmt.Errorf("removed identity %q references non-existent name %q", removed.Address, fullName)
+		}
+		reverseKey := string(LinkedIdentityReverseKey(removed.Address))
+		if holder, taken := identityNames[reverseKey]; taken {
+			return fmt.Errorf("removed identity %q of %q: the address is already bound to %s", removed.Address, fullName, holder)
+		}
+		identityNames[reverseKey] = fullName
 	}
 
 	return nil

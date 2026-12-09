@@ -221,6 +221,11 @@ func LinkedIdentityReverseKey(address string) []byte {
 	return key
 }
 
+// LinkedIdentityReversePrefix is the prefix of every identity reverse index entry.
+func LinkedIdentityReversePrefix() []byte {
+	return []byte{prefixLinkedIdentityReverse}
+}
+
 // ContentRootKey returns the store key for a content root: [prefix][len(tld)][tld][name]
 func ContentRootKey(tld, name string) []byte {
 	tldBytes := []byte(tld)
@@ -306,6 +311,12 @@ func PrimaryNameKey(owner []byte) []byte {
 	key = append(key, prefixPrimaryName)
 	key = append(key, padOrTruncate(owner, 20)...)
 	return key
+}
+
+// PrimaryNamePrefix is the prefix of every primary name entry. The 20 bytes
+// after it are the owner address.
+func PrimaryNamePrefix() []byte {
+	return []byte{prefixPrimaryName}
 }
 
 // MerkleNodeKey returns the store key for a Merkle tree node:

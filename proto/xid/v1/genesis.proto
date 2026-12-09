@@ -14,6 +14,43 @@ message GenesisState {
   repeated TLDConfig tlds = 2 [(gogoproto.nullable) = false];
   // names is the list of all registered name entries
   repeated NameEntry names = 3 [(gogoproto.nullable) = false];
+  // primary_names is the primary name of every owner that has one. A genesis
+  // file written before this field existed has none, and then no owner
+  // starts with a primary name.
+  repeated PrimaryNameEntry primary_names = 4 [(gogoproto.nullable) = false];
+  // total_fees_burned is the total of all registration fees burned, in the
+  // base unit of the fee denom. Empty means zero.
+  string total_fees_burned = 5;
+  // tld_fees_burned is the registration fees burned per TLD.
+  repeated TLDFeesBurnedEntry tld_fees_burned = 6 [(gogoproto.nullable) = false];
+  // removed_identities is the identity addresses whose record was removed
+  // from a name. Such an address stays bound to that name and can never be
+  // linked to another one.
+  repeated RemovedIdentityEntry removed_identities = 7 [(gogoproto.nullable) = false];
+}
+
+// PrimaryNameEntry is the primary name of one owner.
+message PrimaryNameEntry {
+  // owner is the bech32 address of the owner
+  string owner = 1;
+  string tld = 2;
+  string name = 3;
+}
+
+// TLDFeesBurnedEntry is the total of registration fees burned for one TLD.
+message TLDFeesBurnedEntry {
+  string tld = 1;
+  // amount is in the base unit of the fee denom
+  string amount = 2;
+}
+
+// RemovedIdentityEntry binds a removed identity address to the name it was
+// linked to.
+message RemovedIdentityEntry {
+  // address is the identity address
+  string address = 1;
+  string tld = 2;
+  string name = 3;
 }
 
 // Params defines the xid module parameters.

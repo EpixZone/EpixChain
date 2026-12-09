@@ -91,9 +91,11 @@ remove revoked ones.
   field and no revocation height still imports as active, so hand-written
   genesis files behave as before. Import does not check the cap, so a name
   above it starts with all its records and cannot add more.
-- Genesis export still does not carry the reverse index entries of removed
-  identities, so after an export and import a removed address could be linked
-  to another name. Fixing this needs a new genesis field.
+- Genesis export carries the addresses of removed identities in a new
+  `removed_identities` field, so a removed address is still bound to its name
+  after an export and import. The entry of an identity removed by this
+  release names its address. A genesis file without the field imports as
+  before.
 - Identity addresses are stored as given, not in a canonical form, so the
   "never linked to another name" rule only holds for the exact string. After
   `epix1abc` is removed from one name, `EPIX1ABC` can be linked to another.

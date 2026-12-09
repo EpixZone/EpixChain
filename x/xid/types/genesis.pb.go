@@ -31,6 +31,19 @@ type GenesisState struct {
 	Tlds []TLDConfig `protobuf:"bytes,2,rep,name=tlds,proto3" json:"tlds"`
 	// names is the list of all registered name entries
 	Names []NameEntry `protobuf:"bytes,3,rep,name=names,proto3" json:"names"`
+	// primary_names is the primary name of every owner that has one. A genesis
+	// file written before this field existed has none, and then no owner
+	// starts with a primary name.
+	PrimaryNames []PrimaryNameEntry `protobuf:"bytes,4,rep,name=primary_names,json=primaryNames,proto3" json:"primary_names"`
+	// total_fees_burned is the total of all registration fees burned, in the
+	// base unit of the fee denom. Empty means zero.
+	TotalFeesBurned string `protobuf:"bytes,5,opt,name=total_fees_burned,json=totalFeesBurned,proto3" json:"total_fees_burned,omitempty"`
+	// tld_fees_burned is the registration fees burned per TLD.
+	TldFeesBurned []TLDFeesBurnedEntry `protobuf:"bytes,6,rep,name=tld_fees_burned,json=tldFeesBurned,proto3" json:"tld_fees_burned"`
+	// removed_identities is the identity addresses whose record was removed
+	// from a name. Such an address stays bound to that name and can never be
+	// linked to another one.
+	RemovedIdentities []RemovedIdentityEntry `protobuf:"bytes,7,rep,name=removed_identities,json=removedIdentities,proto3" json:"removed_identities"`
 }
 
 func (m *GenesisState) Reset()         { *m = GenesisState{} }
@@ -87,6 +100,213 @@ func (m *GenesisState) GetNames() []NameEntry {
 	return nil
 }
 
+func (m *GenesisState) GetPrimaryNames() []PrimaryNameEntry {
+	if m != nil {
+		return m.PrimaryNames
+	}
+	return nil
+}
+
+func (m *GenesisState) GetTotalFeesBurned() string {
+	if m != nil {
+		return m.TotalFeesBurned
+	}
+	return ""
+}
+
+func (m *GenesisState) GetTldFeesBurned() []TLDFeesBurnedEntry {
+	if m != nil {
+		return m.TldFeesBurned
+	}
+	return nil
+}
+
+func (m *GenesisState) GetRemovedIdentities() []RemovedIdentityEntry {
+	if m != nil {
+		return m.RemovedIdentities
+	}
+	return nil
+}
+
+// PrimaryNameEntry is the primary name of one owner.
+type PrimaryNameEntry struct {
+	// owner is the bech32 address of the owner
+	Owner string `protobuf:"bytes,1,opt,name=owner,proto3" json:"owner,omitempty"`
+	Tld   string `protobuf:"bytes,2,opt,name=tld,proto3" json:"tld,omitempty"`
+	Name  string `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
+}
+
+func (m *PrimaryNameEntry) Reset()         { *m = PrimaryNameEntry{} }
+func (m *PrimaryNameEntry) String() string { return proto.CompactTextString(m) }
+func (*PrimaryNameEntry) ProtoMessage()    {}
+func (*PrimaryNameEntry) Descriptor() ([]byte, []int) {
+	return fileDescriptor_dd5ab0676c66cde9, []int{1}
+}
+func (m *PrimaryNameEntry) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *PrimaryNameEntry) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_PrimaryNameEntry.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *PrimaryNameEntry) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_PrimaryNameEntry.Merge(m, src)
+}
+func (m *PrimaryNameEntry) XXX_Size() int {
+	return m.Size()
+}
+func (m *PrimaryNameEntry) XXX_DiscardUnknown() {
+	xxx_messageInfo_PrimaryNameEntry.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_PrimaryNameEntry proto.InternalMessageInfo
+
+func (m *PrimaryNameEntry) GetOwner() string {
+	if m != nil {
+		return m.Owner
+	}
+	return ""
+}
+
+func (m *PrimaryNameEntry) GetTld() string {
+	if m != nil {
+		return m.Tld
+	}
+	return ""
+}
+
+func (m *PrimaryNameEntry) GetName() string {
+	if m != nil {
+		return m.Name
+	}
+	return ""
+}
+
+// TLDFeesBurnedEntry is the total of registration fees burned for one TLD.
+type TLDFeesBurnedEntry struct {
+	Tld string `protobuf:"bytes,1,opt,name=tld,proto3" json:"tld,omitempty"`
+	// amount is in the base unit of the fee denom
+	Amount string `protobuf:"bytes,2,opt,name=amount,proto3" json:"amount,omitempty"`
+}
+
+func (m *TLDFeesBurnedEntry) Reset()         { *m = TLDFeesBurnedEntry{} }
+func (m *TLDFeesBurnedEntry) String() string { return proto.CompactTextString(m) }
+func (*TLDFeesBurnedEntry) ProtoMessage()    {}
+func (*TLDFeesBurnedEntry) Descriptor() ([]byte, []int) {
+	return fileDescriptor_dd5ab0676c66cde9, []int{2}
+}
+func (m *TLDFeesBurnedEntry) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *TLDFeesBurnedEntry) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_TLDFeesBurnedEntry.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *TLDFeesBurnedEntry) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_TLDFeesBurnedEntry.Merge(m, src)
+}
+func (m *TLDFeesBurnedEntry) XXX_Size() int {
+	return m.Size()
+}
+func (m *TLDFeesBurnedEntry) XXX_DiscardUnknown() {
+	xxx_messageInfo_TLDFeesBurnedEntry.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_TLDFeesBurnedEntry proto.InternalMessageInfo
+
+func (m *TLDFeesBurnedEntry) GetTld() string {
+	if m != nil {
+		return m.Tld
+	}
+	return ""
+}
+
+func (m *TLDFeesBurnedEntry) GetAmount() string {
+	if m != nil {
+		return m.Amount
+	}
+	return ""
+}
+
+// RemovedIdentityEntry binds a removed identity address to the name it was
+// linked to.
+type RemovedIdentityEntry struct {
+	// address is the identity address
+	Address string `protobuf:"bytes,1,opt,name=address,proto3" json:"address,omitempty"`
+	Tld     string `protobuf:"bytes,2,opt,name=tld,proto3" json:"tld,omitempty"`
+	Name    string `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
+}
+
+func (m *RemovedIdentityEntry) Reset()         { *m = RemovedIdentityEntry{} }
+func (m *RemovedIdentityEntry) String() string { return proto.CompactTextString(m) }
+func (*RemovedIdentityEntry) ProtoMessage()    {}
+func (*RemovedIdentityEntry) Descriptor() ([]byte, []int) {
+	return fileDescriptor_dd5ab0676c66cde9, []int{3}
+}
+func (m *RemovedIdentityEntry) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *RemovedIdentityEntry) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_RemovedIdentityEntry.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *RemovedIdentityEntry) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_RemovedIdentityEntry.Merge(m, src)
+}
+func (m *RemovedIdentityEntry) XXX_Size() int {
+	return m.Size()
+}
+func (m *RemovedIdentityEntry) XXX_DiscardUnknown() {
+	xxx_messageInfo_RemovedIdentityEntry.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_RemovedIdentityEntry proto.InternalMessageInfo
+
+func (m *RemovedIdentityEntry) GetAddress() string {
+	if m != nil {
+		return m.Address
+	}
+	return ""
+}
+
+func (m *RemovedIdentityEntry) GetTld() string {
+	if m != nil {
+		return m.Tld
+	}
+	return ""
+}
+
+func (m *RemovedIdentityEntry) GetName() string {
+	if m != nil {
+		return m.Name
+	}
+	return ""
+}
+
 // Params defines the xid module parameters.
 type Params struct {
 	// fee_denom is the denomination used for registration fees
@@ -100,7 +320,7 @@ type Params struct {
 func (m *Params) Reset()      { *m = Params{} }
 func (*Params) ProtoMessage() {}
 func (*Params) Descriptor() ([]byte, []int) {
-	return fileDescriptor_dd5ab0676c66cde9, []int{1}
+	return fileDescriptor_dd5ab0676c66cde9, []int{4}
 }
 func (m *Params) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -162,7 +382,7 @@ func (m *NameEntry) Reset()         { *m = NameEntry{} }
 func (m *NameEntry) String() string { return proto.CompactTextString(m) }
 func (*NameEntry) ProtoMessage()    {}
 func (*NameEntry) Descriptor() ([]byte, []int) {
-	return fileDescriptor_dd5ab0676c66cde9, []int{2}
+	return fileDescriptor_dd5ab0676c66cde9, []int{5}
 }
 func (m *NameEntry) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -221,6 +441,9 @@ func (m *NameEntry) GetLinkedIdentities() []LinkedIdentity {
 
 func init() {
 	proto.RegisterType((*GenesisState)(nil), "xid.v1.GenesisState")
+	proto.RegisterType((*PrimaryNameEntry)(nil), "xid.v1.PrimaryNameEntry")
+	proto.RegisterType((*TLDFeesBurnedEntry)(nil), "xid.v1.TLDFeesBurnedEntry")
+	proto.RegisterType((*RemovedIdentityEntry)(nil), "xid.v1.RemovedIdentityEntry")
 	proto.RegisterType((*Params)(nil), "xid.v1.Params")
 	proto.RegisterType((*NameEntry)(nil), "xid.v1.NameEntry")
 }
@@ -228,35 +451,46 @@ func init() {
 func init() { proto.RegisterFile("xid/v1/genesis.proto", fileDescriptor_dd5ab0676c66cde9) }
 
 var fileDescriptor_dd5ab0676c66cde9 = []byte{
-	// 437 bytes of a gzipped FileDescriptorProto
-	0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0xff, 0x64, 0x92, 0xb1, 0x6f, 0xd3, 0x40,
-	0x14, 0xc6, 0x7d, 0x4d, 0x30, 0xcd, 0x85, 0xd2, 0xf6, 0x54, 0x21, 0xab, 0x48, 0x4e, 0xc8, 0x80,
-	0x82, 0x00, 0x9b, 0x86, 0x05, 0xc1, 0x56, 0x82, 0x50, 0xa5, 0xa8, 0x42, 0x2e, 0x13, 0x8b, 0xe5,
-	0xe6, 0x9e, 0xdd, 0x13, 0xbe, 0x3b, 0xcb, 0x77, 0x44, 0xee, 0xc4, 0xbf, 0xc0, 0xd8, 0xb1, 0x7f,
-	0x4e, 0xc7, 0x8e, 0x4c, 0x08, 0x25, 0x0b, 0x0b, 0xff, 0x03, 0xf2, 0x9d, 0x5d, 0x1a, 0x75, 0xb3,
-	0xbf, 0xf7, 0xfb, 0xde, 0x7d, 0xfa, 0xf4, 0xf0, 0x5e, 0xc5, 0x68, 0xb8, 0x38, 0x08, 0x33, 0x10,
-	0xa0, 0x98, 0x0a, 0x8a, 0x52, 0x6a, 0x49, 0xdc, 0x8a, 0xd1, 0x60, 0x71, 0xb0, 0xbf, 0x97, 0xc9,
-	0x4c, 0x1a, 0x29, 0xac, 0xbf, 0xec, 0x74, 0x7f, 0xa7, 0xf1, 0xd4, 0x90, 0x51, 0x46, 0x17, 0x08,
-	0x3f, 0xf8, 0x68, 0x37, 0x9c, 0xe8, 0x44, 0x03, 0x79, 0x81, 0xdd, 0x22, 0x29, 0x13, 0xae, 0x3c,
-	0x34, 0x44, 0xe3, 0xfe, 0xe4, 0x61, 0x60, 0x37, 0x06, 0x9f, 0x8c, 0x7a, 0xd8, 0xbd, 0xfa, 0x35,
-	0x70, 0xa2, 0x86, 0x21, 0xcf, 0x71, 0x57, 0xe7, 0x54, 0x79, 0x1b, 0xc3, 0xce, 0xb8, 0x3f, 0xd9,
-	0x6d, 0xd9, 0xcf, 0xb3, 0xe9, 0x7b, 0x29, 0x52, 0x96, 0x35, 0xb8, 0x81, 0xc8, 0x4b, 0x7c, 0x4f,
-	0x24, 0x1c, 0x94, 0xd7, 0x59, 0xa7, 0x8f, 0x13, 0x0e, 0x1f, 0x84, 0x2e, 0xcf, 0x1b, 0xda, 0x52,
-	0xa3, 0xef, 0xd8, 0xb5, 0x6f, 0x92, 0xc7, 0xb8, 0x97, 0x02, 0xc4, 0x14, 0x84, 0xe4, 0x26, 0x56,
-	0x2f, 0xda, 0x4c, 0x01, 0xa6, 0xf5, 0x3f, 0x79, 0x8a, 0xb7, 0x39, 0x13, 0x71, 0xed, 0x89, 0x73,
-	0x10, 0x99, 0x3e, 0xf3, 0x36, 0x86, 0x68, 0xbc, 0x15, 0x6d, 0x71, 0x26, 0xea, 0xd5, 0x33, 0x23,
-	0x1a, 0x2e, 0xa9, 0xd6, 0xb8, 0x4e, 0xc3, 0x25, 0xd5, 0x7f, 0xee, 0xed, 0xe6, 0xc5, 0xe5, 0xc0,
-	0xf9, 0x73, 0x39, 0x40, 0xa3, 0xbf, 0x08, 0xf7, 0x6e, 0xb2, 0x91, 0x57, 0xd8, 0x2d, 0x61, 0x2e,
-	0x4b, 0xda, 0x14, 0x43, 0x6e, 0xc7, 0x8f, 0xcc, 0xa4, 0x2d, 0xc7, 0x72, 0xe4, 0x19, 0xbe, 0x5f,
-	0x94, 0x32, 0x65, 0x39, 0x98, 0x44, 0xfd, 0xc9, 0xf6, 0x4d, 0x97, 0x56, 0x8e, 0xda, 0x39, 0x79,
-	0x83, 0xfb, 0x54, 0xa8, 0xd8, 0x1a, 0xef, 0x14, 0x34, 0x3d, 0x3e, 0x59, 0x7b, 0x00, 0x53, 0xa1,
-	0xac, 0xa0, 0xc8, 0x11, 0xde, 0xcd, 0x99, 0xf8, 0x0a, 0x34, 0x66, 0x14, 0x84, 0x66, 0x9a, 0x81,
-	0xf2, 0xba, 0xc6, 0xff, 0xa8, 0xf5, 0xcf, 0x0c, 0x70, 0x64, 0xe7, 0x6d, 0xcb, 0x3b, 0xf9, 0x6d,
-	0x95, 0x81, 0x3a, 0x7c, 0x77, 0xb5, 0xf4, 0xd1, 0xf5, 0xd2, 0x47, 0xbf, 0x97, 0x3e, 0xfa, 0xb1,
-	0xf2, 0x9d, 0xeb, 0x95, 0xef, 0xfc, 0x5c, 0xf9, 0xce, 0x97, 0x27, 0x19, 0xd3, 0x67, 0xdf, 0x4e,
-	0x83, 0xb9, 0xe4, 0xe1, 0x5c, 0x2a, 0x2e, 0x55, 0x08, 0x0b, 0x1e, 0x56, 0xf5, 0x21, 0x85, 0xfa,
-	0xbc, 0x00, 0x75, 0xea, 0x9a, 0x7b, 0x7a, 0xfd, 0x2f, 0x00, 0x00, 0xff, 0xff, 0x54, 0x34, 0x2d,
-	0x76, 0x97, 0x02, 0x00, 0x00,
+	// 619 bytes of a gzipped FileDescriptorProto
+	0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0xff, 0x8c, 0x94, 0x3d, 0x6f, 0xd3, 0x40,
+	0x18, 0xc7, 0xe3, 0x26, 0x75, 0x9b, 0x27, 0x0d, 0x49, 0x4e, 0x51, 0x65, 0x15, 0x94, 0x96, 0x0c,
+	0xa8, 0xbc, 0xc5, 0xb4, 0x2c, 0x08, 0x24, 0x86, 0xb6, 0xbc, 0x54, 0xaa, 0x2a, 0x70, 0x11, 0x03,
+	0x8b, 0xe5, 0xf6, 0x9e, 0xa4, 0x27, 0xec, 0xbb, 0xe8, 0xee, 0x1a, 0x92, 0x89, 0xaf, 0xc0, 0xc8,
+	0xd8, 0x89, 0xcf, 0xd2, 0xb1, 0x23, 0x13, 0x42, 0xed, 0xc2, 0xc2, 0x77, 0x40, 0xbe, 0xb3, 0x49,
+	0xdc, 0x32, 0xb0, 0xdd, 0xfd, 0x9f, 0xdf, 0xff, 0x7f, 0x2f, 0x7e, 0xce, 0xd0, 0x1e, 0x33, 0xea,
+	0x8f, 0x36, 0xfc, 0x01, 0x72, 0x54, 0x4c, 0xf5, 0x86, 0x52, 0x68, 0x41, 0xdc, 0x31, 0xa3, 0xbd,
+	0xd1, 0xc6, 0x4a, 0x7b, 0x20, 0x06, 0xc2, 0x48, 0x7e, 0x3a, 0xb2, 0xd5, 0x95, 0x66, 0xe6, 0x49,
+	0x21, 0xa3, 0x74, 0xbf, 0x95, 0x61, 0xe9, 0x95, 0x4d, 0x38, 0xd0, 0x91, 0x46, 0xf2, 0x00, 0xdc,
+	0x61, 0x24, 0xa3, 0x44, 0x79, 0xce, 0x9a, 0xb3, 0x5e, 0xdb, 0xbc, 0xd1, 0xb3, 0x89, 0xbd, 0x37,
+	0x46, 0xdd, 0xaa, 0x9c, 0xfd, 0x58, 0x2d, 0x05, 0x19, 0x43, 0xee, 0x43, 0x45, 0xc7, 0x54, 0x79,
+	0x73, 0x6b, 0xe5, 0xf5, 0xda, 0x66, 0x2b, 0x67, 0xdf, 0xed, 0xed, 0x6c, 0x0b, 0xde, 0x67, 0x83,
+	0x0c, 0x37, 0x10, 0x79, 0x08, 0xf3, 0x3c, 0x4a, 0x50, 0x79, 0xe5, 0x22, 0xbd, 0x1f, 0x25, 0xf8,
+	0x82, 0x6b, 0x39, 0xc9, 0x68, 0x4b, 0x91, 0x6d, 0xa8, 0x0f, 0x25, 0x4b, 0x22, 0x39, 0x09, 0xad,
+	0xad, 0x62, 0x6c, 0xde, 0xdf, 0x0d, 0xd9, 0xe2, 0x55, 0xf7, 0xd2, 0x70, 0xaa, 0x2b, 0x72, 0x0f,
+	0x5a, 0x5a, 0xe8, 0x28, 0x0e, 0xfb, 0x88, 0x2a, 0x3c, 0x3c, 0x91, 0x1c, 0xa9, 0x37, 0xbf, 0xe6,
+	0xac, 0x57, 0x83, 0x86, 0x29, 0xbc, 0x44, 0x54, 0x5b, 0x46, 0x26, 0xaf, 0xa1, 0xa1, 0x63, 0x5a,
+	0x20, 0x5d, 0xb3, 0xe4, 0xca, 0xcc, 0xb9, 0xa6, 0xfc, 0xec, 0xa2, 0x75, 0x1d, 0xd3, 0x99, 0xa4,
+	0xb7, 0x40, 0x24, 0x26, 0x62, 0x84, 0x34, 0x64, 0x14, 0xb9, 0x66, 0x9a, 0xa1, 0xf2, 0x16, 0x4c,
+	0xd8, 0xad, 0x3c, 0x2c, 0xb0, 0xc4, 0xae, 0x05, 0x26, 0xb3, 0x71, 0x2d, 0x59, 0xa8, 0x31, 0x54,
+	0xdd, 0x7d, 0x68, 0x5e, 0x3d, 0x30, 0x69, 0xc3, 0xbc, 0xf8, 0xc4, 0x51, 0x9a, 0x4f, 0x55, 0x0d,
+	0xec, 0x84, 0x34, 0xa1, 0xac, 0x63, 0xea, 0xcd, 0x19, 0x2d, 0x1d, 0x12, 0x02, 0x95, 0xf4, 0x06,
+	0xbd, 0xb2, 0x91, 0xcc, 0xb8, 0xfb, 0x1c, 0xc8, 0xf5, 0xd3, 0xe4, 0x5e, 0x67, 0xea, 0x5d, 0x06,
+	0x37, 0x4a, 0xc4, 0x09, 0xd7, 0x59, 0x60, 0x36, 0xeb, 0xbe, 0x87, 0xf6, 0xbf, 0x0e, 0x40, 0x3c,
+	0x58, 0x88, 0x28, 0x95, 0xa8, 0x54, 0x96, 0x92, 0x4f, 0xff, 0x73, 0x5f, 0x9f, 0xc1, 0xb5, 0x9d,
+	0x46, 0x6e, 0x42, 0xb5, 0x8f, 0x18, 0x52, 0xe4, 0x22, 0xc9, 0xb2, 0x16, 0xfb, 0x88, 0x3b, 0xe9,
+	0x9c, 0xdc, 0x81, 0x46, 0xc2, 0xb8, 0x69, 0x8c, 0x30, 0x46, 0x3e, 0xd0, 0xc7, 0x26, 0xb8, 0x1e,
+	0xd4, 0x13, 0xc6, 0xd3, 0x1b, 0xda, 0x33, 0xa2, 0xe1, 0xa2, 0x71, 0x81, 0x2b, 0x67, 0x5c, 0x34,
+	0x9e, 0x72, 0x4f, 0x17, 0xbf, 0x9e, 0xae, 0x96, 0x7e, 0x9d, 0xae, 0x3a, 0xdd, 0xdf, 0x0e, 0x54,
+	0xa7, 0x57, 0xfc, 0x08, 0x5c, 0x89, 0x47, 0x42, 0xd2, 0xec, 0x39, 0x90, 0xd9, 0xa6, 0x0d, 0x4c,
+	0x25, 0x7f, 0x12, 0x96, 0x23, 0x77, 0x61, 0x61, 0x28, 0x45, 0x9f, 0xc5, 0x68, 0x76, 0x54, 0xdb,
+	0x6c, 0x4c, 0x1b, 0xd6, 0xc8, 0x41, 0x5e, 0x27, 0x4f, 0xa0, 0x46, 0xb9, 0x0a, 0xad, 0xf1, 0xda,
+	0xb3, 0xd8, 0xd9, 0x3f, 0x28, 0x2c, 0x00, 0x94, 0x2b, 0x2b, 0x28, 0xb2, 0x0b, 0xad, 0x98, 0xf1,
+	0x8f, 0xc5, 0xfe, 0xb2, 0xef, 0x63, 0x39, 0xf7, 0xef, 0x19, 0x20, 0xff, 0x3a, 0x59, 0x48, 0x33,
+	0x9e, 0x55, 0x19, 0xaa, 0xad, 0x67, 0x67, 0x17, 0x1d, 0xe7, 0xfc, 0xa2, 0xe3, 0xfc, 0xbc, 0xe8,
+	0x38, 0x5f, 0x2e, 0x3b, 0xa5, 0xf3, 0xcb, 0x4e, 0xe9, 0xfb, 0x65, 0xa7, 0xf4, 0xe1, 0xf6, 0x80,
+	0xe9, 0xe3, 0x93, 0xc3, 0xde, 0x91, 0x48, 0xfc, 0x23, 0xa1, 0x12, 0xa1, 0x7c, 0x1c, 0x25, 0xfe,
+	0x38, 0xfd, 0x7d, 0xf8, 0x7a, 0x32, 0x44, 0x75, 0xe8, 0x9a, 0xbf, 0xc8, 0xe3, 0x3f, 0x01, 0x00,
+	0x00, 0xff, 0xff, 0xff, 0x0f, 0x7e, 0x24, 0x8d, 0x04, 0x00, 0x00,
 }
 
 func (this *Params) Equal(that interface{}) bool {
@@ -309,6 +543,55 @@ func (m *GenesisState) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 	_ = i
 	var l int
 	_ = l
+	if len(m.RemovedIdentities) > 0 {
+		for iNdEx := len(m.RemovedIdentities) - 1; iNdEx >= 0; iNdEx-- {
+			{
+				size, err := m.RemovedIdentities[iNdEx].MarshalToSizedBuffer(dAtA[:i])
+				if err != nil {
+					return 0, err
+				}
+				i -= size
+				i = encodeVarintGenesis(dAtA, i, uint64(size))
+			}
+			i--
+			dAtA[i] = 0x3a
+		}
+	}
+	if len(m.TldFeesBurned) > 0 {
+		for iNdEx := len(m.TldFeesBurned) - 1; iNdEx >= 0; iNdEx-- {
+			{
+				size, err := m.TldFeesBurned[iNdEx].MarshalToSizedBuffer(dAtA[:i])
+				if err != nil {
+					return 0, err
+				}
+				i -= size
+				i = encodeVarintGenesis(dAtA, i, uint64(size))
+			}
+			i--
+			dAtA[i] = 0x32
+		}
+	}
+	if len(m.TotalFeesBurned) > 0 {
+		i -= len(m.TotalFeesBurned)
+		copy(dAtA[i:], m.TotalFeesBurned)
+		i = encodeVarintGenesis(dAtA, i, uint64(len(m.TotalFeesBurned)))
+		i--
+		dAtA[i] = 0x2a
+	}
+	if len(m.PrimaryNames) > 0 {
+		for iNdEx := len(m.PrimaryNames) - 1; iNdEx >= 0; iNdEx-- {
+			{
+				size, err := m.PrimaryNames[iNdEx].MarshalToSizedBuffer(dAtA[:i])
+				if err != nil {
+					return 0, err
+				}
+				i -= size
+				i = encodeVarintGenesis(dAtA, i, uint64(size))
+			}
+			i--
+			dAtA[i] = 0x22
+		}
+	}
 	if len(m.Names) > 0 {
 		for iNdEx := len(m.Names) - 1; iNdEx >= 0; iNdEx-- {
 			{
@@ -347,6 +630,131 @@ func (m *GenesisState) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 	}
 	i--
 	dAtA[i] = 0xa
+	return len(dAtA) - i, nil
+}
+
+func (m *PrimaryNameEntry) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *PrimaryNameEntry) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *PrimaryNameEntry) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if len(m.Name) > 0 {
+		i -= len(m.Name)
+		copy(dAtA[i:], m.Name)
+		i = encodeVarintGenesis(dAtA, i, uint64(len(m.Name)))
+		i--
+		dAtA[i] = 0x1a
+	}
+	if len(m.Tld) > 0 {
+		i -= len(m.Tld)
+		copy(dAtA[i:], m.Tld)
+		i = encodeVarintGenesis(dAtA, i, uint64(len(m.Tld)))
+		i--
+		dAtA[i] = 0x12
+	}
+	if len(m.Owner) > 0 {
+		i -= len(m.Owner)
+		copy(dAtA[i:], m.Owner)
+		i = encodeVarintGenesis(dAtA, i, uint64(len(m.Owner)))
+		i--
+		dAtA[i] = 0xa
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *TLDFeesBurnedEntry) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *TLDFeesBurnedEntry) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *TLDFeesBurnedEntry) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if len(m.Amount) > 0 {
+		i -= len(m.Amount)
+		copy(dAtA[i:], m.Amount)
+		i = encodeVarintGenesis(dAtA, i, uint64(len(m.Amount)))
+		i--
+		dAtA[i] = 0x12
+	}
+	if len(m.Tld) > 0 {
+		i -= len(m.Tld)
+		copy(dAtA[i:], m.Tld)
+		i = encodeVarintGenesis(dAtA, i, uint64(len(m.Tld)))
+		i--
+		dAtA[i] = 0xa
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *RemovedIdentityEntry) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *RemovedIdentityEntry) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *RemovedIdentityEntry) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if len(m.Name) > 0 {
+		i -= len(m.Name)
+		copy(dAtA[i:], m.Name)
+		i = encodeVarintGenesis(dAtA, i, uint64(len(m.Name)))
+		i--
+		dAtA[i] = 0x1a
+	}
+	if len(m.Tld) > 0 {
+		i -= len(m.Tld)
+		copy(dAtA[i:], m.Tld)
+		i = encodeVarintGenesis(dAtA, i, uint64(len(m.Tld)))
+		i--
+		dAtA[i] = 0x12
+	}
+	if len(m.Address) > 0 {
+		i -= len(m.Address)
+		copy(dAtA[i:], m.Address)
+		i = encodeVarintGenesis(dAtA, i, uint64(len(m.Address)))
+		i--
+		dAtA[i] = 0xa
+	}
 	return len(dAtA) - i, nil
 }
 
@@ -493,6 +901,87 @@ func (m *GenesisState) Size() (n int) {
 			l = e.Size()
 			n += 1 + l + sovGenesis(uint64(l))
 		}
+	}
+	if len(m.PrimaryNames) > 0 {
+		for _, e := range m.PrimaryNames {
+			l = e.Size()
+			n += 1 + l + sovGenesis(uint64(l))
+		}
+	}
+	l = len(m.TotalFeesBurned)
+	if l > 0 {
+		n += 1 + l + sovGenesis(uint64(l))
+	}
+	if len(m.TldFeesBurned) > 0 {
+		for _, e := range m.TldFeesBurned {
+			l = e.Size()
+			n += 1 + l + sovGenesis(uint64(l))
+		}
+	}
+	if len(m.RemovedIdentities) > 0 {
+		for _, e := range m.RemovedIdentities {
+			l = e.Size()
+			n += 1 + l + sovGenesis(uint64(l))
+		}
+	}
+	return n
+}
+
+func (m *PrimaryNameEntry) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	l = len(m.Owner)
+	if l > 0 {
+		n += 1 + l + sovGenesis(uint64(l))
+	}
+	l = len(m.Tld)
+	if l > 0 {
+		n += 1 + l + sovGenesis(uint64(l))
+	}
+	l = len(m.Name)
+	if l > 0 {
+		n += 1 + l + sovGenesis(uint64(l))
+	}
+	return n
+}
+
+func (m *TLDFeesBurnedEntry) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	l = len(m.Tld)
+	if l > 0 {
+		n += 1 + l + sovGenesis(uint64(l))
+	}
+	l = len(m.Amount)
+	if l > 0 {
+		n += 1 + l + sovGenesis(uint64(l))
+	}
+	return n
+}
+
+func (m *RemovedIdentityEntry) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	l = len(m.Address)
+	if l > 0 {
+		n += 1 + l + sovGenesis(uint64(l))
+	}
+	l = len(m.Tld)
+	if l > 0 {
+		n += 1 + l + sovGenesis(uint64(l))
+	}
+	l = len(m.Name)
+	if l > 0 {
+		n += 1 + l + sovGenesis(uint64(l))
 	}
 	return n
 }
@@ -678,6 +1167,546 @@ func (m *GenesisState) Unmarshal(dAtA []byte) error {
 			if err := m.Names[len(m.Names)-1].Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
 				return err
 			}
+			iNdEx = postIndex
+		case 4:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field PrimaryNames", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowGenesis
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthGenesis
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthGenesis
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.PrimaryNames = append(m.PrimaryNames, PrimaryNameEntry{})
+			if err := m.PrimaryNames[len(m.PrimaryNames)-1].Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		case 5:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field TotalFeesBurned", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowGenesis
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthGenesis
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthGenesis
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.TotalFeesBurned = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 6:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field TldFeesBurned", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowGenesis
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthGenesis
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthGenesis
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.TldFeesBurned = append(m.TldFeesBurned, TLDFeesBurnedEntry{})
+			if err := m.TldFeesBurned[len(m.TldFeesBurned)-1].Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		case 7:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field RemovedIdentities", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowGenesis
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthGenesis
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthGenesis
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.RemovedIdentities = append(m.RemovedIdentities, RemovedIdentityEntry{})
+			if err := m.RemovedIdentities[len(m.RemovedIdentities)-1].Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipGenesis(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthGenesis
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *PrimaryNameEntry) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowGenesis
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: PrimaryNameEntry: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: PrimaryNameEntry: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Owner", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowGenesis
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthGenesis
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthGenesis
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Owner = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 2:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Tld", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowGenesis
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthGenesis
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthGenesis
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Tld = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 3:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Name", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowGenesis
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthGenesis
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthGenesis
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Name = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipGenesis(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthGenesis
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *TLDFeesBurnedEntry) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowGenesis
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: TLDFeesBurnedEntry: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: TLDFeesBurnedEntry: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Tld", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowGenesis
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthGenesis
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthGenesis
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Tld = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 2:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Amount", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowGenesis
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthGenesis
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthGenesis
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Amount = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipGenesis(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthGenesis
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *RemovedIdentityEntry) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowGenesis
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: RemovedIdentityEntry: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: RemovedIdentityEntry: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Address", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowGenesis
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthGenesis
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthGenesis
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Address = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 2:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Tld", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowGenesis
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthGenesis
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthGenesis
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Tld = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 3:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Name", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowGenesis
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthGenesis
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthGenesis
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Name = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		default:
 			iNdEx = preIndex
