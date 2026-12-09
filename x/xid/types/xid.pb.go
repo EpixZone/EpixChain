@@ -766,11 +766,15 @@ type AttestationVoteExtension struct {
 	ValidatorConsAddr string `protobuf:"bytes,4,opt,name=validator_cons_addr,json=validatorConsAddr,proto3" json:"validator_cons_addr,omitempty"`
 	Ed25519Pubkey     string `protobuf:"bytes,5,opt,name=ed25519_pubkey,json=ed25519Pubkey,proto3" json:"ed25519_pubkey,omitempty"`
 	Signature         string `protobuf:"bytes,6,opt,name=signature,proto3" json:"signature,omitempty"`
-	// vrf_beacon is the latest x/vrf random beacon (hex) when the extension was
-	// made, and vrf_beacon_height its height. Signed with the rest of the
-	// extension by the validator's consensus key, so a light client can prove a
-	// beacon from the vote extensions a block carries instead of trusting the
-	// RPC endpoint that served it. Empty when x/vrf is disabled.
+	// vrf_beacon is the latest x/vrf beacon (hex) when the extension was made,
+	// and vrf_beacon_height its height. Signed with the rest of the extension by
+	// the validator's consensus key. One signed extension only proves what that
+	// validator claimed: the proposer builds the list of extensions a block
+	// carries, and nothing checks the beacon in them again. A light client must
+	// verify each extension signature against the validator set it trusts and
+	// accept a (vrf_beacon, vrf_beacon_height) pair only when more than 2/3 of
+	// that voting power signed the same pair. May be empty (a validator on an
+	// older binary, or no beacon to attest).
 	VrfBeacon       string `protobuf:"bytes,7,opt,name=vrf_beacon,json=vrfBeacon,proto3" json:"vrf_beacon,omitempty"`
 	VrfBeaconHeight uint64 `protobuf:"varint,8,opt,name=vrf_beacon_height,json=vrfBeaconHeight,proto3" json:"vrf_beacon_height,omitempty"`
 	// next_validators_hash is the hash of the validator set of the NEXT height,

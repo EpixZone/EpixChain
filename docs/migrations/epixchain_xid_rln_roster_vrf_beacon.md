@@ -11,14 +11,58 @@ block headers or from an owner-signed list.
 - `xid.v1.AttestationVoteExtension` gains `vrf_beacon` (field 7) and
   `vrf_beacon_height` (field 8). `ExtendVote` fills them with the latest
   `x/vrf` beacon. CometBFT signs the whole extension with the validator's
-  consensus key, and the next block carries every extension in its injected
-  `ExtendedCommitInfo` (tx[0]), so a light client can prove the beacon at any
-  height from block data, against the validator set it already verifies.
+  consensus key, and the next block carries the extensions in its injected
+  `ExtendedCommitInfo` (tx[0]).
 - `VerifyVoteExtension` rejects an extension whose beacon is not the chain's
   latest beacon at that height. An extension without a beacon is accepted.
-- Because `beacon[N] = sha256(beacon[N-1] || block_hash[N] || proposer[N] ||
-  time[N] || data_hash[N])`, every field after the anchor is in a verified
-  header: one attested beacon plus verified headers proves the later ones.
+  Each validator runs this check on the precommits it receives. Nothing checks
+  the beacon again when the proposer puts the extensions into tx[0], or when
+  `PreBlock` stores them as attestations. So one signed extension in a block,
+  or one stored attestation, only proves what that validator signed.
+- A light client proves a beacon the way it follows the validator set: it
+  verifies each extension signature against the validator set it trusts, and
+  accepts a `(vrf_beacon, vrf_beacon_height)` pair only when more than 2/3 of
+  that voting power signed the same pair. A wrong pair from a faulty
+  validator is outvoted on the client.
+- The beacon formula is `beacon[N] = sha256(beacon[N-1] || block_hash[N] ||
+  proposer[N] || time[N])`. The hash input is the concatenation, with no
+  separators, of four ASCII strings:
+  - `beacon[N-1]` as 64 lowercase hex characters, empty for the first beacon
+  - the block hash as 64 lowercase hex characters
+  - the proposer's consensus address as a bech32 string (`epixvalcons1...`)
+  - the block time as decimal Unix seconds
+- There is no `data_hash` term. The code also hashes `header.DataHash`, but
+  that field is always empty in the header the module reads, so it adds
+  nothing. The block hash already commits to the transactions.
+- All four inputs are in a block header, so a client that holds one attested
+  beacon and verified headers can compute the later beacons. This stops at a
+  gap: if the beacon was turned off for some blocks, `beacon[N-1]` in the
+  formula is the last beacon stored before the gap.
+
+### What the beacon proves and what it does not
+
+The attestation proves which beacon the chain computed. It does not make the
+beacon unbiased or unpredictable. The module is called `x/vrf`, but the beacon
+is a hash of public block header data, not the output of a verifiable random
+function. There is no secret key and no proof.
+
+- The proposer of block `N` chooses the transactions and their order, so it
+  can build several versions of the block and propose the one whose beacon it
+  prefers. It can also skip its turn.
+- Any validator can shift `beacon[N]` through its precommit for block `N-1`.
+  The precommit (timestamp, signature, vote extension) is carried by block
+  `N` and changes the block hash and the block time.
+- A user who gets a transaction into block `N` changes `beacon[N]` too.
+- The beacon is public as soon as the block is proposed, and most of its
+  inputs are known before that.
+- `getMultiBlockBeacon(endHeight, blocks)` is not stronger than
+  `getBeacon(endHeight)`. Every beacon already includes the previous one, and
+  whoever shapes the last block of the range has seen all earlier beacons.
+
+A validator who can profit from an outcome can bias it. The beacon is not
+suitable for high-value outcomes. `precompiles/vrf/README.md` says what
+contracts can use it for and shows the commit, then settle at a later height
+pattern.
 
 ### Next validator set hash in the vote extension
 
@@ -87,6 +131,8 @@ block headers or from an owner-signed list.
 - Old EpixNet nodes ignore the new fields.
 - EpixNet nodes that verify beacons read them from the vote extensions in
   block `h + 2` (the extensions signed at `h + 1` carry the beacon of `h`).
+  They count a `(vrf_beacon, vrf_beacon_height)` pair only when more than 2/3
+  of the voting power they trust signed it. A single extension is not proof.
 - EpixNet nodes can follow validator set changes from the vote extensions in
   block `h + 1` (the extensions signed at `h` carry the hash of the set of
   `h + 1`), without verifying CometBFT headers.

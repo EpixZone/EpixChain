@@ -148,11 +148,15 @@ message AttestationVoteExtension {
   string validator_cons_addr = 4;
   string ed25519_pubkey = 5;
   string signature = 6;
-  // vrf_beacon is the latest x/vrf random beacon (hex) when the extension was
-  // made, and vrf_beacon_height its height. Signed with the rest of the
-  // extension by the validator's consensus key, so a light client can prove a
-  // beacon from the vote extensions a block carries instead of trusting the
-  // RPC endpoint that served it. Empty when x/vrf is disabled.
+  // vrf_beacon is the latest x/vrf beacon (hex) when the extension was made,
+  // and vrf_beacon_height its height. Signed with the rest of the extension by
+  // the validator's consensus key. One signed extension only proves what that
+  // validator claimed: the proposer builds the list of extensions a block
+  // carries, and nothing checks the beacon in them again. A light client must
+  // verify each extension signature against the validator set it trusts and
+  // accept a (vrf_beacon, vrf_beacon_height) pair only when more than 2/3 of
+  // that voting power signed the same pair. May be empty (a validator on an
+  // older binary, or no beacon to attest).
   string vrf_beacon = 7;
   uint64 vrf_beacon_height = 8;
   // next_validators_hash is the hash of the validator set of the NEXT height,

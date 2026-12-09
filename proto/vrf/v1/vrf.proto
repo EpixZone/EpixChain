@@ -3,7 +3,10 @@ package vrf.v1;
 
 option go_package = "github.com/cosmos/evm/x/vrf/types";
 
-// RandomBeacon represents a verifiable random beacon produced at a given block height.
+// RandomBeacon is the beacon stored for one block height. It is a SHA-256
+// hash of public block header data chained to the previous beacon. It is not
+// the output of a verifiable random function: the block proposer and other
+// validators can influence it.
 message RandomBeacon {
   uint64 height = 1;
   string beacon = 2;      // 64-char hex SHA-256

@@ -254,3 +254,30 @@ func (s *KeeperTestSuite) TestEndBlock_TimestampCorrect() {
 	beacon, _ := s.keeper.GetBeaconByHeight(ctx, 1)
 	s.Require().Equal(int64(1700000000), beacon.Timestamp)
 }
+
+// baseapp leaves DataHash empty in the header it hands to modules, so on a
+// running chain the beacon is sha256(prev || blockHash || proposer || time)
+// over the ASCII strings, with nothing else in the hash input.
+func (s *KeeperTestSuite) TestEndBlock_FormulaWithEmptyDataHash() {
+	proposer := []byte{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20}
+	prev := ""
+	for h := int64(1); h <= 3; h++ {
+		blockHash := make([]byte, 32)
+		blockHash[0] = byte(h)
+		blockTime := time.Unix(1700000000+h, 0)
+
+		ctx := s.ctxWithBlock(h, proposer, blockHash, nil, blockTime)
+		s.Require().NoError(s.keeper.EndBlock(ctx))
+
+		input := prev +
+			hex.EncodeToString(blockHash) +
+			sdk.ConsAddress(proposer).String() +
+			strconv.FormatInt(blockTime.Unix(), 10)
+		want := sha256.Sum256([]byte(input))
+
+		beacon, found := s.keeper.GetBeaconByHeight(ctx, uint64(h)) //nolint:gosec // G115
+		s.Require().True(found)
+		s.Require().Equal(hex.EncodeToString(want[:]), beacon.Beacon, "height %d", h)
+		prev = beacon.Beacon
+	}
+}
