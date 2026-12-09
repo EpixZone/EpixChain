@@ -343,6 +343,44 @@ func (s *TxTestSuite) TestQueries_NormalizeNameCase() {
 	s.Require().Equal(s.caller, out[0].(common.Address))
 }
 
+// reverseResolve of an address without a primary name returns the first name
+// in its owner index and reads only that one, so the gas a calling contract
+// pays does not grow with the number of names the address holds.
+func (s *TxTestSuite) TestReverseResolve_FallbackGasDoesNotGrowWithNameCount() {
+	reverse := func() (string, uint64) {
+		method := s.p.Methods[xid.ReverseResolveMethod]
+		ctx := s.ctx.WithGasMeter(storetypes.NewInfiniteGasMeter())
+		bz, err := s.p.ReverseResolve(ctx, &method, []interface{}{s.caller})
+		s.Require().NoError(err)
+		out, err := method.Outputs.Unpack(bz)
+		s.Require().NoError(err)
+		s.Require().Equal("epix", out[1].(string))
+
+		bech32Method := s.p.Methods[xid.ReverseResolveBech32Method]
+		bz, err = s.p.ReverseResolveBech32(s.ctx, &bech32Method, []interface{}{s.owner.String()})
+		s.Require().NoError(err)
+		bech32Out, err := bech32Method.Outputs.Unpack(bz)
+		s.Require().NoError(err)
+		s.Require().Equal(out[0], bech32Out[0])
+		return out[0].(string), ctx.GasMeter().GasConsumed()
+	}
+
+	// alice.epix is the primary name from the setup. Without a primary name
+	// the first name of the index is returned.
+	s.keeper.DeletePrimaryNameEntry(s.ctx, s.owner)
+	name, few := reverse()
+	s.Require().Equal("alice", name)
+
+	for i := 0; i < 40; i++ {
+		s.Require().NoError(s.call(xid.RegisterMethod, fmt.Sprintf("more%03d", i), "epix"))
+	}
+	// The first of these registrations became the primary name.
+	s.keeper.DeletePrimaryNameEntry(s.ctx, s.owner)
+	name, many := reverse()
+	s.Require().Equal("alice", name)
+	s.Require().Equal(few, many)
+}
+
 func (s *TxTestSuite) TestRegister_EmitsNormalizedName() {
 	// SetupTest registered "Alice"."EPIX"; the NameRegistered log must carry
 	// the stored (lowercase) name and TLD.

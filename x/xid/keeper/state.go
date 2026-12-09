@@ -112,17 +112,10 @@ func (k Keeper) GetNamesByOwnerAddr(ctx sdk.Context, owner sdk.AccAddress) []typ
 		// KVStorePrefixIterator returns full keys (not stripped).
 		// Full key: [prefixByte][owner 20 bytes][len(tld)][tld][name]
 		// Skip past the prefix to get [len(tld)][tld][name]
-		key := iterator.Key()
-		remaining := key[len(prefix):]
-		if len(remaining) < 1 {
+		tld, name, ok := splitOwnerIndexKey(iterator.Key()[len(prefix):])
+		if !ok {
 			continue
 		}
-		tldLen := int(remaining[0])
-		if len(remaining) < 1+tldLen {
-			continue
-		}
-		tld := string(remaining[1 : 1+tldLen])
-		name := string(remaining[1+tldLen:])
 
 		record, found := k.GetNameRecord(ctx, tld, name)
 		if found {
@@ -131,6 +124,40 @@ func (k Keeper) GetNamesByOwnerAddr(ctx sdk.Context, owner sdk.AccAddress) []typ
 	}
 
 	return records
+}
+
+// GetFirstNameByOwnerAddr returns the first name record in an address's
+// owner index, the one GetNamesByOwnerAddr lists first, without loading the
+// rest.
+func (k Keeper) GetFirstNameByOwnerAddr(ctx sdk.Context, owner sdk.AccAddress) (types.NameRecord, bool) {
+	store := ctx.KVStore(k.storeKey)
+	prefix := types.OwnerIndexPrefix(owner.Bytes())
+	iterator := storetypes.KVStorePrefixIterator(store, prefix)
+	defer iterator.Close()
+
+	for ; iterator.Valid(); iterator.Next() {
+		tld, name, ok := splitOwnerIndexKey(iterator.Key()[len(prefix):])
+		if !ok {
+			continue
+		}
+		if record, found := k.GetNameRecord(ctx, tld, name); found {
+			return record, true
+		}
+	}
+	return types.NameRecord{}, false
+}
+
+// splitOwnerIndexKey reads the tld and name from an owner index key with the
+// [prefixByte][owner 20 bytes] part removed: [len(tld)][tld][name].
+func splitOwnerIndexKey(remaining []byte) (tld, name string, ok bool) {
+	if len(remaining) < 1 {
+		return "", "", false
+	}
+	tldLen := int(remaining[0])
+	if len(remaining) < 1+tldLen {
+		return "", "", false
+	}
+	return string(remaining[1 : 1+tldLen]), string(remaining[1+tldLen:]), true
 }
 
 // ---------------------------------------------------------------------------
