@@ -190,3 +190,28 @@ func TestGenesis_NameAboveCapImportsButCannotGrow(t *testing.T) {
 	})
 	require.ErrorIs(t, err, types.ErrIdentityAlreadyLinked)
 }
+
+// Two owner strings can share one owner count key: the key holds 20 address
+// bytes, and a binary before v0.7.6 let a name be transferred to a longer
+// address. The import must add such names up, as the live chain did, and
+// give the same count on every node. It used to write one total per owner
+// string in Go map order, so the stored count was 1 or 2 here, by chance.
+func TestGenesis_OwnerCountDoesNotDependOnMapOrder(t *testing.T) {
+	long := sdk.AccAddress(append(append([]byte{}, genBob.Bytes()...), []byte("xxxxxxxxxxxx")...))
+	gen := types.DefaultGenesisState()
+	gen.Tlds = []types.TLDConfig{genesisTLD()}
+	gen.Names = []types.NameEntry{
+		{Record: types.NameRecord{Name: "alpha", Tld: "epix", Owner: genBob.String()}},
+		{Record: types.NameRecord{Name: "bravo", Tld: "epix", Owner: genBob.String()}},
+		{Record: types.NameRecord{Name: "charlie", Tld: "epix", Owner: long.String()}},
+		{Record: types.NameRecord{Name: "delta", Tld: "epix", Owner: genAlice.String()}},
+	}
+
+	for i := 0; i < 100; i++ {
+		ctx, k := newGenesisKeeper(t, 1)
+		xid.InitGenesis(ctx, k, gen)
+		require.Equal(t, uint64(3), k.GetOwnerCount(ctx, genBob), "import %d", i)
+		require.Equal(t, uint64(1), k.GetOwnerCount(ctx, genAlice))
+		require.Len(t, k.GetNamesByOwnerAddr(ctx, genBob), 3)
+	}
+}

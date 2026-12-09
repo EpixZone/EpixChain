@@ -24,8 +24,11 @@ func InitGenesis(ctx sdk.Context, k keeper.Keeper, genState *types.GenesisState)
 		k.SetTLDConfig(ctx, tld)
 	}
 
-	// Set name entries and build owner/TLD counts
-	ownerCounts := make(map[string]uint64)
+	// Set name entries and build owner/TLD counts. The owner count is added
+	// up in the store, name by name, as the live chain does: two owner strings
+	// can share one count key (the key holds 20 address bytes), and writing
+	// per-string totals from a Go map would leave whichever came last, in an
+	// order that differs between nodes.
 	tldCounts := make(map[string]uint64)
 	for _, entry := range genState.Names {
 		k.SetNameRecord(ctx, entry.Record)
@@ -35,7 +38,7 @@ func InitGenesis(ctx sdk.Context, k keeper.Keeper, genState *types.GenesisState)
 			panic(err)
 		}
 		k.SetOwnerIndex(ctx, ownerAddr, entry.Record.Tld, entry.Record.Name)
-		ownerCounts[entry.Record.Owner]++
+		k.IncrementOwnerCount(ctx, ownerAddr)
 		tldCounts[entry.Record.Tld]++
 
 		if entry.Profile != nil {
@@ -55,12 +58,6 @@ func InitGenesis(ctx sdk.Context, k keeper.Keeper, genState *types.GenesisState)
 		if len(entry.LinkedIdentities) > 0 {
 			k.RecomputeAndStoreContentRoot(ctx, entry.Record.Tld, entry.Record.Name)
 		}
-	}
-
-	// Persist owner counts
-	for ownerBech32, count := range ownerCounts {
-		ownerAddr, _ := sdk.AccAddressFromBech32(ownerBech32)
-		k.SetOwnerCount(ctx, ownerAddr, count)
 	}
 
 	// Persist global name count
