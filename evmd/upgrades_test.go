@@ -19,9 +19,10 @@ import (
 	upgradetypes "github.com/cosmos/cosmos-sdk/x/upgrade/types"
 )
 
-// The v0.7.5 and v0.7.6 upgrades are coordination boundaries only: applying
-// one must succeed and must not migrate any module, because neither release
-// changes store keys, params or module consensus versions.
+// Applying the v0.7.5 or the v0.7.6 upgrade must succeed and must not migrate
+// any module, because neither release changes store keys, params or module
+// consensus versions. v0.7.5 does nothing else. v0.7.6 also rebuilds the xID
+// name tree and removes old attestations, which the tests below cover.
 func TestUpgradeV075IsMigrationsOnlyBoundary(t *testing.T) {
 	requireMigrationsOnlyBoundary(t, UpgradeName_v0_7_5)
 }
