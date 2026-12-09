@@ -121,6 +121,17 @@ pattern.
 - `MsgLinkIdentity` may carry it in `identity.rln_commitment`. The new
   `MsgSetRlnCommitment` lets the name owner set or clear it for an active
   identity that is already linked.
+- A link replaces the whole identity record, on both paths. A
+  `MsgLinkIdentity` for an address that is already linked, sent without
+  `identity.rln_commitment` (for example to change the label), clears the
+  commitment the identity holds. The identity leaves the roster and another
+  identity can take that commitment. Send the commitment again with the
+  re-link to keep it, or use `MsgSetRlnCommitment` to change only the
+  commitment.
+- CLI: `epixd tx xid link-identity [name] [tld] [address] [label]
+  --rln-commitment <hex>` and
+  `epixd tx xid set-rln-commitment [name] [tld] [address] [commitment]`
+  (leave the commitment out to clear it).
 - The xID precompile's `linkIdentity` gains a fifth argument:
   `linkIdentity(name, tld, identityAddress, label, rlnCommitment)`, with `""`
   for none. Linking an address that is already linked to the name replaces

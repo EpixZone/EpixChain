@@ -1,0 +1,110 @@
+package cli
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"github.com/spf13/cobra"
+	"github.com/stretchr/testify/require"
+
+	"github.com/cosmos/evm/x/xid/types"
+
+	"github.com/cosmos/cosmos-sdk/client"
+	"github.com/cosmos/cosmos-sdk/client/flags"
+	"github.com/cosmos/cosmos-sdk/crypto/keyring"
+	clitestutil "github.com/cosmos/cosmos-sdk/testutil/cli"
+	sdk "github.com/cosmos/cosmos-sdk/types"
+	moduletestutil "github.com/cosmos/cosmos-sdk/types/module/testutil"
+)
+
+// generatedMsg runs a tx command with --generate-only, which needs no node
+// and no key, and returns the one message of the unsigned tx as JSON fields.
+func generatedMsg(t *testing.T, cmd *cobra.Command, from sdk.AccAddress, args ...string) (map[string]interface{}, error) {
+	t.Helper()
+	encCfg := moduletestutil.MakeTestEncodingConfig()
+	types.RegisterInterfaces(encCfg.InterfaceRegistry)
+	clientCtx := client.Context{}.
+		WithCodec(encCfg.Codec).
+		WithTxConfig(encCfg.TxConfig).
+		WithInterfaceRegistry(encCfg.InterfaceRegistry).
+		WithKeyring(keyring.NewInMemory(encCfg.Codec)).
+		WithChainID("test-1")
+
+	args = append(args, "--"+flags.FlagFrom, from.String(), "--"+flags.FlagGenerateOnly)
+	out, err := clitestutil.ExecTestCLICmd(clientCtx, cmd, args)
+	if err != nil {
+		return nil, err
+	}
+	var tx struct {
+		Body struct {
+			Messages []map[string]interface{} `json:"messages"`
+		} `json:"body"`
+	}
+	require.NoError(t, json.Unmarshal(out.Bytes(), &tx), out.String())
+	require.Len(t, tx.Body.Messages, 1)
+	return tx.Body.Messages[0], nil
+}
+
+var testOwner = sdk.AccAddress([]byte("owner_______________"))
+
+// link-identity can carry an RLN commitment, and its help says what a
+// re-link without one does.
+func TestLinkIdentityCmd_RlnCommitment(t *testing.T) {
+	commitment := strings.Repeat("0", 63) + "7"
+
+	msg, err := generatedMsg(t, NewLinkIdentityCmd(), testOwner, "alice", "epix", "epix1device", "phone", "--"+FlagRlnCommitment, commitment)
+	require.NoError(t, err)
+	require.Equal(t, "/xid.v1.MsgLinkIdentity", msg["@type"])
+	require.Equal(t, testOwner.String(), msg["owner"])
+	identity := msg["identity"].(map[string]interface{})
+	require.Equal(t, "epix1device", identity["address"])
+	require.Equal(t, "phone", identity["label"])
+	require.Equal(t, commitment, identity["rln_commitment"])
+
+	// without the flag the message carries no commitment
+	msg, err = generatedMsg(t, NewLinkIdentityCmd(), testOwner, "alice", "epix", "epix1device", "phone")
+	require.NoError(t, err)
+	identity = msg["identity"].(map[string]interface{})
+	require.Equal(t, "", identity["rln_commitment"])
+
+	// a commitment in the wrong format is refused before anything is sent
+	_, err = generatedMsg(t, NewLinkIdentityCmd(), testOwner, "alice", "epix", "epix1device", "phone", "--"+FlagRlnCommitment, "abc")
+	require.ErrorIs(t, err, types.ErrInvalidRlnCommitment)
+
+	cmd := NewLinkIdentityCmd()
+	require.Contains(t, cmd.Long, "clears the RLN commitment")
+	require.Contains(t, cmd.Flags().Lookup(FlagRlnCommitment).Usage, "clears the commitment")
+}
+
+// set-rln-commitment sends MsgSetRlnCommitment, with an empty commitment to
+// clear it.
+func TestSetRlnCommitmentCmd(t *testing.T) {
+	var found bool
+	for _, sub := range NewTxCmd().Commands() {
+		found = found || sub.Name() == "set-rln-commitment"
+	}
+	require.True(t, found, "set-rln-commitment is a tx subcommand")
+
+	commitment := strings.Repeat("0", 63) + "7"
+	msg, err := generatedMsg(t, NewSetRlnCommitmentCmd(), testOwner, "alice", "epix", "epix1device", commitment)
+	require.NoError(t, err)
+	require.Equal(t, "/xid.v1.MsgSetRlnCommitment", msg["@type"])
+	require.Equal(t, testOwner.String(), msg["owner"])
+	require.Equal(t, "alice", msg["name"])
+	require.Equal(t, "epix", msg["tld"])
+	require.Equal(t, "epix1device", msg["address"])
+	require.Equal(t, commitment, msg["commitment"])
+
+	for _, args := range [][]string{
+		{"alice", "epix", "epix1device"},
+		{"alice", "epix", "epix1device", ""},
+	} {
+		msg, err = generatedMsg(t, NewSetRlnCommitmentCmd(), testOwner, args...)
+		require.NoError(t, err)
+		require.Equal(t, "", msg["commitment"])
+	}
+
+	_, err = generatedMsg(t, NewSetRlnCommitmentCmd(), testOwner, "alice", "epix", "epix1device", "abc")
+	require.ErrorIs(t, err, types.ErrInvalidRlnCommitment)
+}

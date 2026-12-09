@@ -31,9 +31,14 @@ func NewTxCmd() *cobra.Command {
 		NewLinkIdentityCmd(),
 		NewUnlinkIdentityCmd(),
 		NewRemoveIdentityCmd(),
+		NewSetRlnCommitmentCmd(),
 	)
 	return txCmd
 }
+
+// FlagRlnCommitment is the link-identity flag that carries the identity's RLN
+// commitment.
+const FlagRlnCommitment = "rln-commitment"
 
 // NewLinkIdentityCmd returns the command for linking (authorizing) an identity
 // address to a name — e.g. a device/linked-identity for channel delivery.
@@ -41,7 +46,15 @@ func NewLinkIdentityCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "link-identity [name] [tld] [address] [label]",
 		Short: "Link an identity address to a name (e.g., link-identity alice epix epix1... phone)",
-		Args:  cobra.RangeArgs(3, 4),
+		Long: `Link an identity address to a name, or link it again to change its label or
+to re-activate it after an unlink.
+
+A link replaces the whole identity record. Linking an address that is already
+linked without --rln-commitment clears the RLN commitment it holds, which
+takes the identity out of the RLN roster, and another identity can then take
+that commitment. Pass --rln-commitment again to keep it, or use
+set-rln-commitment to change only the commitment.`,
+		Args: cobra.RangeArgs(3, 4),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			clientCtx, err := client.GetClientTxContext(cmd)
 			if err != nil {
@@ -52,15 +65,66 @@ func NewLinkIdentityCmd() *cobra.Command {
 			if len(args) == 4 {
 				label = args[3]
 			}
+			rlnCommitment, err := cmd.Flags().GetString(FlagRlnCommitment)
+			if err != nil {
+				return err
+			}
 
 			msg := &types.MsgLinkIdentity{
 				Owner: clientCtx.GetFromAddress().String(),
 				Name:  args[0],
 				Tld:   args[1],
 				Identity: types.LinkedIdentity{
-					Address: args[2],
-					Label:   label,
+					Address:       args[2],
+					Label:         label,
+					RlnCommitment: rlnCommitment,
 				},
+			}
+
+			if err := msg.ValidateBasic(); err != nil {
+				return err
+			}
+
+			return tx.GenerateOrBroadcastTxCLI(clientCtx, cmd.Flags(), msg)
+		},
+	}
+
+	cmd.Flags().String(FlagRlnCommitment, "", "RLN commitment of the identity: 64 lowercase hex characters. Without it a re-link clears the commitment the identity holds")
+	flags.AddTxFlagsToCmd(cmd)
+	return cmd
+}
+
+// NewSetRlnCommitmentCmd returns the command for setting or clearing the RLN
+// commitment of an identity that is already linked.
+func NewSetRlnCommitmentCmd() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "set-rln-commitment [name] [tld] [address] [commitment]",
+		Short: "Set the RLN commitment of an active linked identity, or clear it with \"\"",
+		Long: `Set the RLN commitment of an identity that is linked to a name and active.
+The label and the rest of the record are kept. The commitment is 64 lowercase
+hex characters: the 32-byte little-endian encoding of a nonzero BN254 scalar
+field element. A commitment belongs to one identity at a time.
+
+Leave the commitment out, or pass "", to clear it. The identity then leaves
+the RLN roster.`,
+		Args: cobra.RangeArgs(3, 4),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			clientCtx, err := client.GetClientTxContext(cmd)
+			if err != nil {
+				return err
+			}
+
+			commitment := ""
+			if len(args) == 4 {
+				commitment = args[3]
+			}
+
+			msg := &types.MsgSetRlnCommitment{
+				Owner:      clientCtx.GetFromAddress().String(),
+				Name:       args[0],
+				Tld:        args[1],
+				Address:    args[2],
+				Commitment: commitment,
 			}
 
 			if err := msg.ValidateBasic(); err != nil {
