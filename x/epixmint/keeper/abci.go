@@ -2,6 +2,7 @@ package keeper
 
 import (
 	"context"
+	"errors"
 
 	"github.com/cosmos/evm/x/epixmint/types"
 
@@ -169,16 +170,35 @@ func (k Keeper) distributeMintedTokens(ctx context.Context, mintedCoins sdk.Coin
 }
 
 // getBondedValidators returns the bonded validators and their total voting power.
+//
+// It reads the staking last-validator-power index, which holds only the
+// validators that were in the bonded set at the end of the last block, and
+// loads just those records. The index is bounded by the staking MaxValidators
+// param, so the cost per block does not grow with the number of unbonded
+// validator records. The index is ordered by operator address, the same order
+// a scan over all validator records gives.
 func (k Keeper) getBondedValidators(ctx context.Context) ([]stakingtypes.Validator, math.Int, error) {
-	validators, err := k.stakingKeeper.GetAllValidators(ctx)
+	iterator, err := k.stakingKeeper.LastValidatorsIterator(ctx)
 	if err != nil {
 		return nil, math.ZeroInt(), err
 	}
+	defer iterator.Close()
 
-	bondedValidators := make([]stakingtypes.Validator, 0, len(validators))
+	var bondedValidators []stakingtypes.Validator
 	totalVotingPower := math.ZeroInt()
 
-	for _, validator := range validators {
+	for ; iterator.Valid(); iterator.Next() {
+		operator := sdk.ValAddress(stakingtypes.AddressFromLastValidatorPowerKey(iterator.Key()))
+
+		validator, err := k.stakingKeeper.GetValidator(ctx, operator)
+		if err != nil {
+			// An index entry without a validator record has nobody to pay.
+			if errors.Is(err, stakingtypes.ErrNoValidatorFound) {
+				continue
+			}
+			return nil, math.ZeroInt(), err
+		}
+
 		if validator.IsBonded() {
 			bondedValidators = append(bondedValidators, validator)
 			totalVotingPower = totalVotingPower.Add(validator.GetTokens())
