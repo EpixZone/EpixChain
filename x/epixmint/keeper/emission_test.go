@@ -303,3 +303,39 @@ func TestApproximateDecayWithDecEdgeCases(t *testing.T) {
 		}
 	})
 }
+
+// The decay factor must stay at base^MaxDecayYears for every exponent from
+// MaxDecayYears on, including the fractional exponents of the year right
+// after it.
+func TestApproximateDecayWithDecTailIsFlat(t *testing.T) {
+	base := sdkmath.LegacyMustNewDecFromStr("0.75")
+	tail := keeper.ApproximateDecayWithDec(base, sdkmath.LegacyNewDec(keeper.MaxDecayYears))
+	require.Equal(t, "0.003171211938933993", tail.String())
+
+	for _, e := range []string{"20.000000190258751903", "20.5", "20.999", "20.999999809741248097", "21", "21.5", "200"} {
+		got := keeper.ApproximateDecayWithDec(base, sdkmath.LegacyMustNewDecFromStr(e))
+		require.Equal(t, tail.String(), got.String(), "exp=%s should give the tail factor", e)
+	}
+
+	// Just below the cap the curve is still decaying.
+	below := keeper.ApproximateDecayWithDec(base, sdkmath.LegacyMustNewDecFromStr("19.999"))
+	require.True(t, below.GT(tail), "factor at 19.999 years (%s) should be above the tail (%s)", below, tail)
+}
+
+// The factor must never go up as the chain gets older. With 6 second blocks
+// the last block of year 21 and the first block of year 22 are compared.
+func TestApproximateDecayWithDecNeverIncreases(t *testing.T) {
+	base := sdkmath.LegacyMustNewDecFromStr("0.75")
+	blocksPerYear := sdkmath.LegacyNewDec(5_256_000)
+
+	before := keeper.ApproximateDecayWithDec(base, sdkmath.LegacyNewDec(21*5_256_000-1).Quo(blocksPerYear))
+	after := keeper.ApproximateDecayWithDec(base, sdkmath.LegacyNewDec(21*5_256_000).Quo(blocksPerYear))
+	require.True(t, after.LTE(before), "decay factor went up from %s to %s", before, after)
+
+	prev := sdkmath.LegacyOneDec()
+	for h := int64(0); h <= 22*5_256_000; h += 131_400 {
+		cur := keeper.ApproximateDecayWithDec(base, sdkmath.LegacyNewDec(h).Quo(blocksPerYear))
+		require.True(t, cur.LTE(prev), "decay factor went up at height %d: %s -> %s", h, prev, cur)
+		prev = cur
+	}
+}

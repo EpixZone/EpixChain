@@ -109,8 +109,10 @@ func ApproximateDecayWithDec(base sdkmath.LegacyDec, exp sdkmath.LegacyDec) sdkm
 	wholeYears := exp.TruncateInt().Int64()
 	fractionalPart := exp.Sub(sdkmath.LegacyNewDec(wholeYears))
 
-	// Cap whole years to prevent slow loops
-	if wholeYears > MaxDecayYears {
+	// Cap whole years to prevent slow loops. The cap applies from exactly
+	// MaxDecayYears on, so the fractional part is dropped for the whole of
+	// year MaxDecayYears+1 too and the tail rate stays constant.
+	if wholeYears >= MaxDecayYears {
 		wholeYears = MaxDecayYears
 		fractionalPart = sdkmath.LegacyZeroDec() // Ignore fractional part when capped
 	}
