@@ -653,23 +653,34 @@ func (k Keeper) revokeLinkedIdentityAt(ctx sdk.Context, tld, name string, key []
 // name, as RevokeLinkedIdentityEntry does for one address, and returns the
 // addresses it revoked in store order. It works on the stored records, so it
 // does not depend on a record's address leading back to its key.
+//
+// The records are read on a separate gas meter and the transaction is charged
+// once the iterator is closed, so the iterator is always closed before gas
+// can run out. The scan stops as soon as it costs more than the gas that is
+// left, so the unpaid work is at most one record. A transfer that succeeds
+// pays the same gas as with reads charged one by one.
 func (k Keeper) revokeActiveLinkedIdentities(ctx sdk.Context, tld, name string) []string {
-	store := ctx.KVStore(k.storeKey)
-	iterator := storetypes.KVStorePrefixIterator(store, types.LinkedIdentityPrefix(tld, name))
-
 	type activeRecord struct {
 		key      []byte
 		identity types.LinkedIdentity
 	}
 	var active []activeRecord
-	for ; iterator.Valid(); iterator.Next() {
-		var identity types.LinkedIdentity
-		if err := json.Unmarshal(iterator.Value(), &identity); err != nil || !identity.Active {
-			continue
+	scan := ctx.WithGasMeter(storetypes.NewInfiniteGasMeter())
+	func() {
+		iterator := storetypes.KVStorePrefixIterator(scan.KVStore(k.storeKey), types.LinkedIdentityPrefix(tld, name))
+		defer iterator.Close()
+		for ; iterator.Valid(); iterator.Next() {
+			if scan.GasMeter().GasConsumed() > ctx.GasMeter().GasRemaining() {
+				return
+			}
+			var identity types.LinkedIdentity
+			if err := json.Unmarshal(iterator.Value(), &identity); err != nil || !identity.Active {
+				continue
+			}
+			active = append(active, activeRecord{key: iterator.Key(), identity: identity})
 		}
-		active = append(active, activeRecord{key: iterator.Key(), identity: identity})
-	}
-	iterator.Close()
+	}()
+	ctx.GasMeter().ConsumeGas(scan.GasMeter().GasConsumed(), "xid linked identity scan")
 
 	addresses := make([]string, 0, len(active))
 	for _, record := range active {
