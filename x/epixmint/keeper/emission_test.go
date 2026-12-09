@@ -303,6 +303,31 @@ func TestApproximateDecayWithDecTailIsFlat(t *testing.T) {
 	require.True(t, below.GT(tail), "factor at 19.999 years (%s) should be above the tail (%s)", below, tail)
 }
 
+// An exponent that does not fit an int64 gives the tail factor too. It used
+// to panic in Int64(), which stopped minting and made the emission queries
+// panic for a chain whose stored position was that large.
+func TestApproximateDecayWithDecExponentAboveInt64(t *testing.T) {
+	base := sdkmath.LegacyMustNewDecFromStr("0.75")
+	tail := keeper.ApproximateDecayWithDec(base, sdkmath.LegacyNewDec(keeper.MaxDecayYears))
+
+	for _, e := range []string{
+		"9223372036854775807",
+		"9223372036854775807.5",
+		"9223372036854775808",
+		"10000000000000000000",
+		"100000000000000000000000000000000000000",
+	} {
+		exp := sdkmath.LegacyMustNewDecFromStr(e)
+		require.NotPanics(t, func() {
+			require.Equal(t, tail.String(), keeper.ApproximateDecayWithDec(base, exp).String(), "exp=%s should give the tail factor", e)
+		}, "exp=%s", e)
+		require.NotPanics(t, func() {
+			want := sdkmath.LegacyOneDec().Quo(tail)
+			require.Equal(t, want.String(), keeper.ApproximateDecayWithDec(base, exp.Neg()).String(), "exp=-%s", e)
+		}, "exp=-%s", e)
+	}
+}
+
 // The factor must never go up as the chain gets older. With 6 second blocks
 // the last block of year 21 and the first block of year 22 are compared.
 func TestApproximateDecayWithDecNeverIncreases(t *testing.T) {

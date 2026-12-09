@@ -126,6 +126,13 @@ func ApproximateDecayWithDec(base sdkmath.LegacyDec, exp sdkmath.LegacyDec) sdkm
 	// If base > 1, this is growth not decay - still valid mathematically but log a note
 	// We allow it to proceed as it may be intentional
 
+	// From MaxDecayYears on the result is the constant tail rate. Clamp the
+	// exponent as a Dec first, so one that does not fit an int64 cannot make
+	// Int64() below panic.
+	if exp.GTE(sdkmath.LegacyNewDec(MaxDecayYears)) {
+		exp = sdkmath.LegacyNewDec(MaxDecayYears)
+	}
+
 	// Split exponent into integer and fractional parts
 	wholeYears := exp.TruncateInt().Int64()
 	fractionalPart := exp.Sub(sdkmath.LegacyNewDec(wholeYears))

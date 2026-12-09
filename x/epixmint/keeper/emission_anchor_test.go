@@ -312,6 +312,27 @@ func (s *KeeperTestSuite) TestEmission_AnchorAheadOfChain() {
 	s.Require().True(s.keeper.EmissionYearsElapsed(s.ctx, 1_000_001).GT(years))
 }
 
+// A stored position of more years than fit an int64 mints the tail rate and
+// answers the emission queries. Genesis validation refuses such a value, so
+// the anchor is stored directly here.
+func (s *KeeperTestSuite) TestEmission_AnchorFarPastTheSchedule() {
+	params := types.DefaultParams()
+	s.Require().NoError(s.keeper.SetParams(s.ctx, params))
+	s.setLowSupply()
+
+	years := sdkmath.LegacyMustNewDecFromStr("10000000000000000000")
+	s.keeper.SetEmissionAnchor(s.ctx, types.EmissionAnchor{Height: 1, YearsElapsed: years})
+	tail := sdkmath.LegacyNewDec(keeper.MaxDecayYears)
+
+	s.Require().NoError(s.keeper.BeginBlocker(s.ctx.WithBlockHeight(1)))
+	s.Require().True(s.bankKeeper.MintCalled, "the block must mint")
+	s.Require().Equal(perBlockAt(params, tail).String(), s.bankKeeper.LastMintedAmount.String())
+	s.Require().Equal(perBlockAt(params, tail).String(), s.mintAt(2).String())
+	s.Require().Equal(annualRateAt(params, tail).String(), s.annualProvisionsAt(1).String())
+	_, err := s.keeper.Inflation(s.ctx.WithBlockHeight(1), &types.QueryInflationRequest{})
+	s.Require().NoError(err)
+}
+
 // exportAt exports the module genesis the way the app does: with a context
 // at the last committed height.
 func (s *KeeperTestSuite) exportAt(lastHeight int64) *types.GenesisState {
@@ -467,7 +488,7 @@ func (s *KeeperTestSuite) TestGenesis_PositionField() {
 	s.Require().True(anchor.YearsElapsed.IsZero())
 	s.Require().Equal(types.DefaultParams().InitialAnnualMintAmount.String(), s.annualProvisionsAt(5_000_000).String())
 
-	for _, bad := range []string{"-1", "-0.000000000000000001", "abc", "1.2.3", " "} {
+	for _, bad := range []string{"-1", "-0.000000000000000001", "abc", "1.2.3", " ", "1000.5", "10000000000000000000"} {
 		gs := types.DefaultGenesisState()
 		gs.EmissionYearsElapsed = bad
 		s.Require().Error(gs.Validate(), "emission_years_elapsed %q", bad)

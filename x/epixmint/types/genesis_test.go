@@ -91,6 +91,9 @@ func TestGenesisState_EmissionYearsElapsed(t *testing.T) {
 		{name: "negative", value: "-0.5", expError: true},
 		{name: "not a number", value: "two", expError: true},
 		{name: "more than 18 decimals", value: "1.0000000000000000001", expError: true},
+		{name: "the largest allowed", value: "1000", expSet: true},
+		{name: "just above the largest allowed", value: "1000.000000000000000001", expError: true},
+		{name: "more years than fit an int64", value: "10000000000000000000", expError: true},
 	}
 
 	for _, tc := range testCases {
