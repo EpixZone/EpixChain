@@ -208,6 +208,30 @@ func (s *TxTestSuite) TestLinkIdentity_RejectsEmptyAddress() {
 	s.Require().Empty(s.keeper.GetAllLinkedIdentities(s.ctx, "epix", "alice"))
 }
 
+// EVM calldata can carry any bytes in a string argument. A string that is not
+// valid UTF-8 would be rewritten when the record is stored as JSON, so the
+// write methods refuse it, as the Cosmos messages do.
+func (s *TxTestSuite) TestWriteMethods_RejectInvalidUTF8() {
+	err := s.call(xid.LinkIdentityMethod, "alice", "epix", "epix1x\xff", "label", "")
+	s.Require().ErrorIs(err, types.ErrInvalidIdentity)
+	err = s.call(xid.LinkIdentityMethod, "alice", "epix", "epix1x", "l\xffabel", "")
+	s.Require().ErrorIs(err, types.ErrInvalidIdentity)
+	s.Require().Empty(s.keeper.GetAllLinkedIdentities(s.ctx, "epix", "alice"))
+
+	err = s.call(xid.UpdateProfileMethod, "alice", "epix", "avatar", "bio\xff")
+	s.Require().ErrorIs(err, types.ErrInvalidProfile)
+	err = s.call(xid.UpdateProfileMethod, "alice", "epix", "avatar\xff", "bio")
+	s.Require().ErrorIs(err, types.ErrInvalidProfile)
+	_, found := s.keeper.GetProfileRecord(s.ctx, "epix", "alice")
+	s.Require().False(found)
+
+	err = s.call(xid.SetDNSRecordMethod, "alice", "epix", uint16(types.DNSRecordTypeTXT), "v=\xff", uint32(300))
+	s.Require().ErrorIs(err, types.ErrInvalidDNSRecord)
+	s.Require().Empty(s.keeper.GetAllDNSRecords(s.ctx, "epix", "alice"))
+
+	s.Require().Len(s.stateDB.logs, 1, "only the NameRegistered log from the setup")
+}
+
 func (s *TxTestSuite) TestLinkIdentity_SetsTheRlnCommitment() {
 	commitment := strings.Repeat("0", 63) + "7"
 	err := s.call(xid.LinkIdentityMethod, "alice", "epix", "epix1identity", "label", strings.Repeat("f", 64))

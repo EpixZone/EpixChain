@@ -400,6 +400,12 @@ type identityReverseEntry struct {
 // and ErrTooManyLinkedIdentities if the address is new to the name and the name
 // already holds MaxLinkedIdentitiesPerName records.
 func (k Keeper) SetLinkedIdentityEntry(ctx sdk.Context, tld, name string, identity types.LinkedIdentity) error {
+	// The record key is built from the address, so the checks must hold for
+	// every caller, not only those that ran the message's ValidateBasic.
+	if err := types.ValidateLinkedIdentityFields(identity.Address, identity.Label); err != nil {
+		return err
+	}
+
 	store := ctx.KVStore(k.storeKey)
 
 	// Check the reverse index: is this identity address already linked to another name?

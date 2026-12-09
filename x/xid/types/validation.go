@@ -6,6 +6,7 @@ import (
 	"math/big"
 	"regexp"
 	"strings"
+	"unicode/utf8"
 
 	errortypes "github.com/cosmos/cosmos-sdk/types/errors"
 )
@@ -133,6 +134,21 @@ const (
 	MaxDNSValueLength = 1024
 )
 
+// ValidateDNSValue checks a DNS record value: not empty, within the size
+// limit, and valid UTF-8 so the stored JSON holds exactly the text sent.
+func ValidateDNSValue(value string) error {
+	if value == "" {
+		return ErrInvalidDNSRecord.Wrap("record value cannot be empty")
+	}
+	if len(value) > MaxDNSValueLength {
+		return ErrInvalidDNSRecord.Wrapf("record value exceeds maximum length of %d characters", MaxDNSValueLength)
+	}
+	if !utf8.ValidString(value) {
+		return ErrInvalidDNSRecord.Wrap("record value must be valid UTF-8")
+	}
+	return nil
+}
+
 // ValidateDNSTTL checks that a TTL is within acceptable bounds.
 // TTL=0 is allowed (means "use resolver default").
 func ValidateDNSTTL(ttl uint32) error {
@@ -174,9 +190,22 @@ const (
 
 // ValidateLinkedIdentityFields checks the size limits of a linked identity's
 // address and label.
+//
+// Both must be valid UTF-8. Records are stored as JSON, and the JSON encoder
+// replaces every byte that is not valid UTF-8 with U+FFFD. The record key is
+// built from the address as given, so an address with such bytes was stored
+// under a key that the address in the record no longer leads to, and two
+// different addresses could be stored as the same string. The precompile
+// takes these strings from EVM calldata, which can hold any bytes.
 func ValidateLinkedIdentityFields(address, label string) error {
 	if address == "" {
 		return ErrInvalidIdentity.Wrap("identity address cannot be empty")
+	}
+	if !utf8.ValidString(address) {
+		return ErrInvalidIdentity.Wrap("identity address must be valid UTF-8")
+	}
+	if !utf8.ValidString(label) {
+		return ErrInvalidIdentity.Wrap("identity label must be valid UTF-8")
 	}
 	if len(address) > MaxIdentityAddressLength {
 		return ErrInvalidIdentity.Wrapf("identity address is too long: %d bytes, the maximum is %d", len(address), MaxIdentityAddressLength)
@@ -196,8 +225,15 @@ const (
 	MaxMetadataValueLength = 256
 )
 
-// ValidateProfile checks that a profile's fields are within size limits.
+// ValidateProfile checks that a profile's fields are within size limits and
+// valid UTF-8, so the stored JSON holds exactly the text that was sent.
 func ValidateProfile(profile Profile) error {
+	if !utf8.ValidString(profile.Avatar) {
+		return ErrInvalidProfile.Wrap("avatar must be valid UTF-8")
+	}
+	if !utf8.ValidString(profile.Bio) {
+		return ErrInvalidProfile.Wrap("bio must be valid UTF-8")
+	}
 	if len(profile.Avatar) > MaxAvatarLength {
 		return ErrInvalidProfile.Wrapf("avatar exceeds maximum length of %d characters", MaxAvatarLength)
 	}
@@ -216,6 +252,9 @@ func ValidateProfile(profile Profile) error {
 		}
 		if len(kv.Value) > MaxMetadataValueLength {
 			return ErrInvalidProfile.Wrapf("metadata entry %d: value exceeds maximum length of %d characters", i, MaxMetadataValueLength)
+		}
+		if !utf8.ValidString(kv.Key) || !utf8.ValidString(kv.Value) {
+			return ErrInvalidProfile.Wrapf("metadata entry %d: key and value must be valid UTF-8", i)
 		}
 	}
 	return nil

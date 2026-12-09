@@ -112,11 +112,8 @@ func (msg *MsgSetDNSRecord) ValidateBasic() error {
 	if err := ValidateDNSRecordType(msg.Record.RecordType); err != nil {
 		return err
 	}
-	if msg.Record.Value == "" {
-		return ErrInvalidDNSRecord.Wrap("record value cannot be empty")
-	}
-	if len(msg.Record.Value) > MaxDNSValueLength {
-		return ErrInvalidDNSRecord.Wrapf("record value exceeds maximum length of %d characters", MaxDNSValueLength)
+	if err := ValidateDNSValue(msg.Record.Value); err != nil {
+		return err
 	}
 	return ValidateDNSTTL(msg.Record.Ttl)
 }
