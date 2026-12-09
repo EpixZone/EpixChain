@@ -65,6 +65,82 @@ func TestUnmarshalRejectsOverflowingLengths(t *testing.T) {
 	}
 }
 
+// A varint has at most 10 bytes. A longer one used to be read with its upper
+// bytes dropped, and field number 0 used to be skipped as an unknown field.
+// Generated gogoproto code refuses both, and so do these decoders now.
+func TestUnmarshalRejectsLongVarintsAndTagZero(t *testing.T) {
+	// long writes a value below 128 as a varint of 11 bytes.
+	long := func(v byte) []byte {
+		return []byte{0x80 | v, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x00}
+	}
+	// A valid message of two bytes for the nested fields: field 1 = 1, which
+	// is a height in RandomBeacon and enabled in Params.
+	nested := []byte{0x08, 0x01}
+	join := func(parts ...[]byte) []byte {
+		var out []byte
+		for _, part := range parts {
+			out = append(out, part...)
+		}
+		return out
+	}
+
+	testCases := []struct {
+		name    string
+		decoder string
+		input   []byte
+	}{
+		{"11-byte tag", "RandomBeacon", join(long(0x08), []byte{0x01})},
+		{"11-byte tag", "Params", join(long(0x08), []byte{0x01})},
+		{"11-byte tag", "GenesisState", join(long(0x0a), []byte{0x02}, nested)},
+		{"11-byte varint value", "RandomBeacon", join([]byte{0x08}, long(1))},
+		{"11-byte string length", "RandomBeacon", join([]byte{0x12}, long(1), []byte{'a'})},
+		{"11-byte varint value", "Params", join([]byte{0x10}, long(1))},
+		{"11-byte params length", "GenesisState", join([]byte{0x0a}, long(2), nested)},
+		{"11-byte beacon length", "GenesisState", join([]byte{0x12}, long(2), nested)},
+		{"11-byte varint in an unknown field", "RandomBeacon", join([]byte{0x78}, long(1))},
+		{"11-byte length of an unknown field", "Params", join([]byte{0x7a}, long(1), []byte{0x00})},
+		{"11-byte varint value", "QueryGetBeaconRequest", join([]byte{0x08}, long(1))},
+		{"11-byte varint in an unknown field", "QueryGetBeaconRequest", join([]byte{0x78}, long(1))},
+		{"11-byte length of an unknown field", "QueryGetBeaconRequest", join([]byte{0x7a}, long(1), []byte{0x00})},
+		{"11-byte beacon length", "QueryGetBeaconResponse", join([]byte{0x0a}, long(2), nested)},
+		{"11-byte beacon length", "QueryLatestBeaconResponse", join([]byte{0x0a}, long(2), nested)},
+		{"11-byte params length", "QueryParamsResponse", join([]byte{0x0a}, long(2), nested)},
+		{"tag 0", "RandomBeacon", []byte{0x00, 0x00}},
+		{"tag 0", "Params", []byte{0x00, 0x00}},
+		{"tag 0", "GenesisState", []byte{0x00, 0x00}},
+		{"tag 0", "QueryGetBeaconRequest", []byte{0x00, 0x00}},
+		{"tag 0", "QueryGetBeaconResponse", []byte{0x00, 0x00}},
+		{"tag 0", "QueryLatestBeaconResponse", []byte{0x00, 0x00}},
+		{"tag 0", "QueryParamsResponse", []byte{0x00, 0x00}},
+		// The generated decoder already refused these.
+		{"11-byte string length", "MsgUpdateParams", join([]byte{0x0a}, long(1), []byte{'a'})},
+		{"tag 0", "MsgUpdateParams", []byte{0x00, 0x00}},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.decoder+" "+tc.name, func(t *testing.T) {
+			var err error
+			require.NotPanics(t, func() { err = decoders[tc.decoder](tc.input) })
+			require.Error(t, err)
+		})
+	}
+
+	// A 10-byte varint is still read, and valid messages still decode.
+	maxVarint := []byte{0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x01}
+	var beacon types.RandomBeacon
+	require.NoError(t, beacon.Unmarshal(append([]byte{0x08}, maxVarint...)))
+	require.Equal(t, uint64(1<<64-1), beacon.Height)
+	for _, bz := range validEncodings(t) {
+		decoded := 0
+		for _, decode := range decoders {
+			if decode(bz) == nil {
+				decoded++
+			}
+		}
+		require.NotZero(t, decoded, "%x", bz)
+	}
+}
+
 // validEncodings returns well-formed messages to start mutating from.
 func validEncodings(tb testing.TB) [][]byte {
 	tb.Helper()
