@@ -10,9 +10,10 @@ block headers or from an owner-signed list.
 
 - `xid.v1.AttestationVoteExtension` gains `vrf_beacon` (field 7) and
   `vrf_beacon_height` (field 8). `ExtendVote` fills them with the latest
-  `x/vrf` beacon. CometBFT signs the whole extension with the validator's
-  consensus key, and the next block carries the extensions in its injected
-  `ExtendedCommitInfo` (tx[0]).
+  `x/vrf` beacon while the beacon is enabled. While `enabled` is false it
+  leaves both fields empty. CometBFT signs the whole extension with the
+  validator's consensus key, and the next block carries the extensions in its
+  injected `ExtendedCommitInfo` (tx[0]).
 - `VerifyVoteExtension` rejects an extension whose beacon is not the chain's
   latest beacon at that height. An extension without a beacon is accepted.
   Each validator runs this check on the precommits it receives. Nothing checks
@@ -78,7 +79,9 @@ pattern.
   `latestBeacon()` now reverts with "VRF beacon is disabled", and the
   `LatestBeacon` query (gRPC, `GET /vrf/v1/beacon/latest`,
   `epixd query vrf latest-beacon`) returns `FailedPrecondition`. Before, both
-  kept returning the last beacon written before the switch. `getBeacon`, `getMultiBlockBeacon` and the
+  kept returning the last beacon written before the switch. Vote extensions
+  carry no beacon while it is off. Before, validators kept signing the last
+  stored beacon as the current one. `getBeacon`, `getMultiBlockBeacon` and the
   `GetBeacon` query are unchanged and still serve stored heights.
 - `MsgUpdateParams` replaces all params. A proposal that leaves out
   `enabled` sets it to false and turns the beacon off. Always write
@@ -213,6 +216,9 @@ pattern.
   block `h + 2` (the extensions signed at `h + 1` carry the beacon of `h`).
   They count a `(vrf_beacon, vrf_beacon_height)` pair only when more than 2/3
   of the voting power they trust signed it. A single extension is not proof.
+  While the beacon is turned off the extensions carry no pair, so there is no
+  beacon to prove for those heights. This is not a sign of an old binary or
+  of an attack.
 - EpixNet nodes can follow validator set changes from the vote extensions in
   block `h + 1` (the extensions signed at `h` carry the hash of the set of
   `h + 1`), without verifying CometBFT headers.

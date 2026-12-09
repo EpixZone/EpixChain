@@ -38,7 +38,11 @@ Timing, for a transaction that runs in block `B` (`block.number == B`):
 - `getBeacon(B - 1)` is the newest beacon, and `latestBeacon()` returns
   `(beacon[B - 1], B - 1)`.
 - Beacons are kept for `lookback_blocks` blocks (256 by default, set by
-  governance). `getBeacon` returns zero for older heights.
+  governance). `getBeacon` normally returns zero for older heights. It can
+  still return an older beacon in two cases: for some blocks after governance
+  lowers `lookback_blocks` (at most 1000 old beacons are removed per block),
+  and while the beacon is turned off (nothing is pruned then). Do not treat
+  "older than the window" as "zero" without calling `getBeacon`.
 
 Other cases to know:
 
@@ -98,8 +102,10 @@ two steps.
    - Zero: the beacon is not available. Do not derive anything from it.
 3. **Expiry.** A beacon is pruned once it is older than the lookback window,
    so settle within 256 blocks after the target. Later than that,
-   `getBeacon(target)` returns zero and the outcome is lost. The contract must
-   say what happens then.
+   `getBeacon(target)` normally returns zero and the outcome is lost. The
+   contract must say what happens then. Decide expiry from the value
+   `getBeacon` returns, not from `block.number` alone: an old beacon can stay
+   readable for a while (see Timing).
 
 Why at least 2 blocks: the beacon of the block that holds the commit depends
 on the commit transaction itself, so its sender could try versions of it until

@@ -26,8 +26,9 @@ These calls worked before and fail now.
 - **DNS delete type.** `MsgDeleteDNSRecord` with a `record_type` above 65535
   fails with `ErrInvalidDNSRecord` ("record type ... is above the maximum of
   65535"). The record key keeps 16 bits, so such a value deleted the record
-  of another type. Any type from 1 to 65535 that has a record can still be
-  deleted.
+  of another type. Any type from 0 to 65535 that has a record can still be
+  deleted. That includes type 0, which the precompile of v0.7.5 stored
+  without a check.
 - **Identity key clash.** Linking an identity address whose record key (8
   bytes of the address hash) is already used by another address fails with
   `ErrIdentityAlreadyLinked`. Before, it replaced the other address's record.
@@ -59,9 +60,13 @@ starts at, like the identity limits.
   signed attestation only while its validator is bonded, and for no more
   than its current power. It can be `false` where it was `true` after
   validators left the bonded set or lost power.
-- **Attestations survive a write that changes nothing.** A write that stores
-  the same data again leaves the digest as it is and no longer clears its
-  attestations.
+- **Attestations survive a write that stores identical data.** A write that
+  stores the same bytes again (the same profile, the same DNS value) leaves
+  the digest as it is and no longer clears its attestations. Linking an
+  identity that is already linked is not such a write: it sets `added_at` to
+  the current height, so the digest changes and the attestations of the old
+  digest are cleared. A write that changes the data in every block still
+  keeps the current digest from being finalized, as before.
 - **Query totals.** `RlnRoster` with `pagination.count_total=true` returns
   `total` 0: there is no stored roster counter, and counting walked the whole
   roster. Page with `next_key` until it is empty. `QueryStateSnapshot` takes
@@ -70,6 +75,13 @@ starts at, like the identity limits.
   `reverseResolveBech32` for an address without a primary name read one
   record of the owner index, not all of them. The name returned is the same.
   The gas no longer grows with the number of names the address owns.
+- **Lookups by owner compare the full address.** `reverseResolveBech32`, the
+  `ReverseResolve` query and the `GetNamesByOwner` query return a name only
+  when its owner is exactly the address asked for. The owner index keeps 20
+  bytes, so an address of another length used to get the names of the
+  20-byte account that shares those bytes. A name that a longer address
+  holds since an earlier binary is now listed under that address only, not
+  under the 20-byte account.
 
 ## Events
 
@@ -89,12 +101,19 @@ emits the Cosmos events of the matching message, with the same attributes:
 | `setPrimaryName` | `xid_primary_name_set` |
 | `attestStateDigest` | `xid_attestation_submitted` |
 
+`xid_identity_unlinked` and `xid_identity_removed` carry the identity address
+as it is stored. For a record that was linked before v0.7.6 with bytes that
+are not valid UTF-8, that is the rewritten address, not the raw bytes of the
+call.
+
 `register` and `transferName` already emitted theirs. An indexer that reads
 both the EVM logs and the Cosmos events of one transaction now sees a
 precompile write twice and should count it once.
 
-`attestStateDigest` through the precompile costs more gas than before,
-because the event reads the attestation count and the finality of the digest.
+The event of `attestStateDigest` reports the attestation count and the
+finality of the digest. Both are read outside the transaction's gas meter, so
+the gas of the call does not grow with the number of validators that have
+attested the digest.
 
 ### Primary name changes
 
@@ -167,7 +186,8 @@ not emit it. The EVM logs are unchanged: `IdentityLinked` and
 
 - `epixd query xid names-by-owner [address]` takes the pagination flags. The
   server returns 10 names per page. Pass `pagination.next_key` of the output
-  to `--page-key`, or use `--page`.
+  to `--page-key`, or use `--page`. A `--limit` of 0 or above 10 is read as
+  10, so `--page` counts in pages the server really returns.
 - New query commands: `all-names`, `stats`, `identities [name] [tld]`,
   `reverse-identity [address]`, `rln-roster`, `state-digest`,
   `attestations [digest]`, `state-snapshot` and

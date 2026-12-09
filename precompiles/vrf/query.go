@@ -18,7 +18,10 @@ import (
 // Returns the beacon as bytes32, or zero when no beacon is stored for the
 // height. That is the case for the current block and later ones (a block's
 // beacon is written at the end of that block), for heights older than the
-// lookback window, and for blocks made while the beacon was turned off.
+// lookback window once they are pruned, and for blocks made while the beacon
+// was turned off. Pruning removes at most MaxPrunedBeaconsPerBlock beacons
+// per block and does not run while the beacon is off, so a height older than
+// the window can still be stored and is then returned.
 // Callers must read zero as "not available", never as a random value.
 //
 // The beacon of a past block is public. It must not decide anything the
