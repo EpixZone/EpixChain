@@ -14,5 +14,7 @@ message RandomBeacon {
 // Params defines the parameters for the VRF module.
 message Params {
   bool   enabled = 1;
-  uint64 lookback_blocks = 2;  // how many beacons to keep (default 256)
+  // lookback_blocks is how many blocks back beacons are kept (default 256,
+  // from 1 to 100000). Older beacons are pruned.
+  uint64 lookback_blocks = 2;
 }

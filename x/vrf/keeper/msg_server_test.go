@@ -46,3 +46,16 @@ func (s *KeeperTestSuite) TestUpdateParams_InvalidParams() {
 	s.Require().Error(err)
 	s.Require().Contains(err.Error(), "lookback_blocks must be greater than 0")
 }
+
+func (s *KeeperTestSuite) TestUpdateParams_LookbackAboveMaximum() {
+	authority := authtypes.NewModuleAddress("gov").String()
+	msg := &types.MsgUpdateParams{
+		Authority: authority,
+		Params:    types.Params{Enabled: true, LookbackBlocks: types.MaxLookbackBlocks + 1},
+	}
+
+	_, err := s.keeper.UpdateParams(s.ctx, msg)
+	s.Require().Error(err)
+	s.Require().Contains(err.Error(), "lookback_blocks must be at most")
+	s.Require().Equal(types.DefaultParams(), s.keeper.GetParams(s.ctx), "params must be unchanged")
+}
