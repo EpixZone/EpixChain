@@ -3,6 +3,7 @@ package cli
 import (
 	"encoding/json"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -156,4 +157,38 @@ func TestSetPrimaryNameCmd(t *testing.T) {
 
 	_, err = generatedMsg(t, NewSetPrimaryNameCmd(), testOwner, "bad name", "epix")
 	require.ErrorIs(t, err, types.ErrInvalidName)
+}
+
+// The set-dns help lists every record type the chain accepts, by number.
+func TestSetDNSRecordCmd_HelpListsTheSupportedTypes(t *testing.T) {
+	names := map[uint32]string{
+		types.DNSRecordTypeA:       "A",
+		types.DNSRecordTypeNS:      "NS",
+		types.DNSRecordTypeCNAME:   "CNAME",
+		types.DNSRecordTypeMX:      "MX",
+		types.DNSRecordTypeTXT:     "TXT",
+		types.DNSRecordTypeAAAA:    "AAAA",
+		types.DNSRecordTypeSRV:     "SRV",
+		types.DNSRecordTypeEpixNet: "EpixNet",
+	}
+	help := NewSetDNSRecordCmd().Long
+	listed := 0
+	for _, line := range strings.Split(help, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) < 2 {
+			continue
+		}
+		number, err := strconv.ParseUint(fields[0], 10, 32)
+		if err != nil {
+			continue
+		}
+		require.NoError(t, types.ValidateDNSRecordType(uint32(number)), line)
+		require.Equal(t, names[uint32(number)], fields[1], line)
+		listed++
+	}
+	require.Equal(t, len(names), listed)
+
+	// 28 is AAAA and 2 is NS, in the one-line help too
+	require.Contains(t, NewSetDNSRecordCmd().Short, "28=AAAA")
+	require.Contains(t, NewDeleteDNSRecordCmd().Short, "28=AAAA")
 }

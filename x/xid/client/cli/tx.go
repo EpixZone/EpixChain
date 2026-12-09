@@ -332,12 +332,30 @@ func NewUpdateProfileCmd() *cobra.Command {
 	return cmd
 }
 
+// dnsRecordTypesHelp lists the DNS record types a name can hold.
+const dnsRecordTypesHelp = `  1      A
+  2      NS
+  5      CNAME
+  15     MX
+  16     TXT
+  28     AAAA
+  33     SRV
+  65280  EpixNet (linked identity discovery)`
+
 // NewSetDNSRecordCmd returns the command for setting a DNS record
 func NewSetDNSRecordCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "set-dns [name] [tld] [record-type] [value] [ttl]",
-		Short: "Set a DNS record for a name (record-type: 1=A, 28=AAAA, 5=CNAME, 16=TXT)",
-		Args:  cobra.ExactArgs(5),
+		Short: "Set a DNS record for a name (record-type is the IANA number, e.g. 1=A, 28=AAAA)",
+		Long: `Set a DNS record for a name. A name holds one record per type, so setting a
+type again replaces its record.
+
+record-type is the IANA number of the type. The supported types are:
+` + dnsRecordTypesHelp + `
+
+The value is stored as given and is not checked against the type. ttl is in
+seconds, 0 or between ` + fmt.Sprint(types.MinDNSTTL) + ` and ` + fmt.Sprint(types.MaxDNSTTL) + `.`,
+		Args: cobra.ExactArgs(5),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			clientCtx, err := client.GetClientTxContext(cmd)
 			if err != nil {
@@ -381,7 +399,7 @@ func NewSetDNSRecordCmd() *cobra.Command {
 func NewDeleteDNSRecordCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "delete-dns [name] [tld] [record-type]",
-		Short: "Delete a DNS record from a name",
+		Short: "Delete a DNS record from a name (record-type is the IANA number, e.g. 1=A, 28=AAAA)",
 		Args:  cobra.ExactArgs(3),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			clientCtx, err := client.GetClientTxContext(cmd)

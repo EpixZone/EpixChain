@@ -329,7 +329,8 @@ func (m *KeyValue) GetValue() string {
 
 // DNSRecord represents a DNS resource record.
 type DNSRecord struct {
-	// record_type is the DNS record type (1=A, 2=AAAA, 5=CNAME, 16=TXT)
+	// record_type is the DNS record type, by its IANA number: 1=A, 2=NS,
+	// 5=CNAME, 15=MX, 16=TXT, 28=AAAA, 33=SRV, 65280=EpixNet
 	RecordType uint32 `protobuf:"varint,1,opt,name=record_type,json=recordType,proto3" json:"record_type,omitempty"`
 	// value is the record data
 	Value string `protobuf:"bytes,2,opt,name=value,proto3" json:"value,omitempty"`

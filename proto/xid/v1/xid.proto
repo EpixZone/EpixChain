@@ -58,7 +58,8 @@ message KeyValue {
 
 // DNSRecord represents a DNS resource record.
 message DNSRecord {
-  // record_type is the DNS record type (1=A, 2=AAAA, 5=CNAME, 16=TXT)
+  // record_type is the DNS record type, by its IANA number: 1=A, 2=NS,
+  // 5=CNAME, 15=MX, 16=TXT, 28=AAAA, 33=SRV, 65280=EpixNet
   uint32 record_type = 1;
   // value is the record data
   string value = 2;
