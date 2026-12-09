@@ -453,6 +453,66 @@ func (p Precompile) UnlinkIdentity(
 	return method.Outputs.Pack(true)
 }
 
+// RemoveIdentity handles the removeIdentity(name, tld, identityAddress) function.
+// It deletes a revoked linked identity record, which frees its slot. The
+// keeper updates the name's leaf; the content root, built from active
+// identities only, does not change.
+func (p Precompile) RemoveIdentity(
+	ctx sdk.Context,
+	contract *vm.Contract,
+	stateDB vm.StateDB,
+	method *abi.Method,
+	args []interface{},
+) ([]byte, error) {
+	if len(args) != 3 {
+		return nil, fmt.Errorf("expected 3 arguments, got %d", len(args))
+	}
+
+	name, ok := args[0].(string)
+	if !ok {
+		return nil, fmt.Errorf("invalid argument type for name: %T", args[0])
+	}
+	tld, ok := args[1].(string)
+	if !ok {
+		return nil, fmt.Errorf("invalid argument type for tld: %T", args[1])
+	}
+	identityAddress, ok := args[2].(string)
+	if !ok {
+		return nil, fmt.Errorf("invalid argument type for identityAddress: %T", args[2])
+	}
+
+	caller := contract.Caller()
+	callerAddr := sdk.AccAddress(caller.Bytes())
+	name, tld = types.NormalizeName(name), types.NormalizeTLD(tld)
+
+	msg := &types.MsgRemoveIdentity{Owner: callerAddr.String(), Name: name, Tld: tld, Address: identityAddress}
+	if err := msg.ValidateBasic(); err != nil {
+		return nil, err
+	}
+
+	// Verify ownership
+	record, found := p.xidKeeper.GetNameRecord(ctx, tld, name)
+	if !found {
+		return nil, fmt.Errorf("%s.%s not found", name, tld)
+	}
+	if record.Owner != callerAddr.String() {
+		return nil, fmt.Errorf("caller is not the owner of %s.%s", name, tld)
+	}
+
+	// Checks that the record exists and is revoked, deletes it and calls
+	// UpdateDomainInTree(ctx, tld, name), as the Cosmos MsgRemoveIdentity
+	// handler does.
+	if err := p.xidKeeper.RemoveLinkedIdentityEntry(ctx, tld, name, identityAddress); err != nil {
+		return nil, err
+	}
+
+	if err := p.EmitIdentityRemoved(ctx, stateDB, name, tld, identityAddress); err != nil {
+		return nil, err
+	}
+
+	return method.Outputs.Pack(true)
+}
+
 // AttestStateDigest handles the attestStateDigest(digest, signature) function.
 func (p Precompile) AttestStateDigest(
 	ctx sdk.Context,

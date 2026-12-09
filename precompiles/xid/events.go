@@ -19,6 +19,7 @@ const (
 	EventDNSRecordDeleted   = "DNSRecordDeleted"
 	EventIdentityLinked     = "IdentityLinked"
 	EventIdentityUnlinked   = "IdentityUnlinked"
+	EventIdentityRemoved    = "IdentityRemoved"
 	EventContentRootUpdated = "ContentRootUpdated"
 	EventPrimaryNameSet     = "PrimaryNameSet"
 )
@@ -225,6 +226,33 @@ func (p Precompile) EmitIdentityUnlinked(
 	name, tld, identityAddress string,
 ) error {
 	event := p.Events[EventIdentityUnlinked]
+
+	topics := make([]common.Hash, 1)
+	topics[0] = event.ID
+
+	arguments := event.Inputs.NonIndexed()
+	packed, err := arguments.Pack(name, tld, identityAddress)
+	if err != nil {
+		return err
+	}
+
+	stateDB.AddLog(&ethtypes.Log{
+		Address:     p.Address(),
+		Topics:      topics,
+		Data:        packed,
+		BlockNumber: uint64(ctx.BlockHeight()), //nolint:gosec // G115
+	})
+
+	return nil
+}
+
+// EmitIdentityRemoved emits an IdentityRemoved event to the EVM state DB.
+func (p Precompile) EmitIdentityRemoved(
+	ctx sdk.Context,
+	stateDB vm.StateDB,
+	name, tld, identityAddress string,
+) error {
+	event := p.Events[EventIdentityRemoved]
 
 	topics := make([]common.Hash, 1)
 	topics[0] = event.ID

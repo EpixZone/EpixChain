@@ -126,6 +126,9 @@ func (s *TxTestSuite) call(methodName string, args ...interface{}) error {
 	case xid.UnlinkIdentityMethod:
 		_, err := s.p.UnlinkIdentity(s.ctx, contract, s.stateDB, &method, args)
 		return err
+	case xid.RemoveIdentityMethod:
+		_, err := s.p.RemoveIdentity(s.ctx, contract, s.stateDB, &method, args)
+		return err
 	case xid.AttestStateDigestMethod:
 		_, err := s.p.AttestStateDigest(s.ctx, contract, s.stateDB, &method, args)
 		return err
