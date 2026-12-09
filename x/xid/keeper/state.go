@@ -451,6 +451,51 @@ func (k Keeper) SetLinkedIdentityEntry(ctx sdk.Context, tld, name string, identi
 	return nil
 }
 
+// ImportLinkedIdentityEntry writes a linked identity from genesis as it was
+// exported: a revoked identity stays revoked and AddedAt is kept. Unlike
+// SetLinkedIdentityEntry it does not check the per-name cap, so a name that
+// was above the cap keeps its records (it still cannot add new ones). An
+// entry with Active unset and no revocation height is read as active, which
+// is how hand-written genesis files have always been imported.
+func (k Keeper) ImportLinkedIdentityEntry(ctx sdk.Context, tld, name string, identity types.LinkedIdentity) error {
+	store := ctx.KVStore(k.storeKey)
+
+	revKey := types.LinkedIdentityReverseKey(identity.Address)
+	if bz := store.Get(revKey); bz != nil {
+		var existing identityReverseEntry
+		if err := json.Unmarshal(bz, &existing); err == nil && (existing.Tld != tld || existing.Name != name) {
+			return types.ErrIdentityAlreadyLinked.Wrapf(
+				"address %s is already linked to %s.%s", identity.Address, existing.Name, existing.Tld,
+			)
+		}
+	}
+
+	revoked := !identity.Active && (identity.RevokedAt != 0 || identity.RevokedAtTime != 0)
+	if revoked {
+		// A revoked identity is not in the RLN roster.
+		identity.RlnCommitment = ""
+	} else {
+		identity.Active = true
+		identity.RevokedAt = 0
+		identity.RevokedAtTime = 0
+		if err := types.ValidateRlnCommitment(identity.RlnCommitment); err != nil {
+			return err
+		}
+		if err := k.claimRlnCommitment(ctx, tld, name, identity.Address, identity.RlnCommitment); err != nil {
+			return err
+		}
+	}
+	if identity.AddedAt == 0 {
+		identity.AddedAt = uint64(ctx.BlockHeight()) //nolint:gosec // G115
+	}
+
+	bz, _ := json.Marshal(identity)
+	store.Set(types.LinkedIdentityKey(tld, name, identity.Address), bz)
+	revBz, _ := json.Marshal(identityReverseEntry{Tld: tld, Name: name})
+	store.Set(revKey, revBz)
+	return nil
+}
+
 // GetLinkedIdentityEntry retrieves a specific linked identity by address
 func (k Keeper) GetLinkedIdentityEntry(ctx sdk.Context, tld, name, address string) (types.LinkedIdentity, bool) {
 	store := ctx.KVStore(k.storeKey)

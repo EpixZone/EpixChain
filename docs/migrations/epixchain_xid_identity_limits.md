@@ -56,9 +56,27 @@ remove revoked ones.
   coordinated upgrade at an agreed height.
 - No store migration. Existing records are unchanged and no name is above the
   cap.
-- Genesis export does not carry the reverse index entries of removed
+- The new reject rules are not gated by height. A node that replays blocks
+  from before the upgrade with this binary would reach a different app hash
+  if an earlier `MsgLinkIdentity` had a label over 64 bytes, an address over
+  128 bytes, or was a 33rd record on a name. Before picking the height, check
+  mainnet state for long labels and addresses, not only the record count.
+- Genesis import (`InitGenesis`) now writes identity records as exported: a
+  revoked identity stays revoked with its revocation height and time, and
+  `added_at` is kept. Before this change every imported identity came back
+  active with `added_at` set to the import height. An entry with no `active`
+  field and no revocation height still imports as active, so hand-written
+  genesis files behave as before. Import does not check the cap, so a name
+  above it starts with all its records and cannot add more.
+- Genesis export still does not carry the reverse index entries of removed
   identities, so after an export and import a removed address could be linked
-  to another name.
+  to another name. Fixing this needs a new genesis field.
+- Identity addresses are stored as given, not in a canonical form, so the
+  "never linked to another name" rule only holds for the exact string. After
+  `epix1abc` is removed from one name, `EPIX1ABC` can be linked to another.
+  This was already true for revoked addresses. EpixNet compares the lowercase
+  address recovered from a signature, so the other spelling never matches
+  signed content.
 
 ## Clients
 
