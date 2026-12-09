@@ -215,18 +215,111 @@ func (s *KeeperTestSuite) TestMintCoins_ProportionalAllocation() {
 	s.Require().True(s.bankKeeper.MintCalled)
 	s.Require().True(s.bankKeeper.SendCalled)
 
-	// Only the community share is funded directly
-	s.Require().Len(s.distributionKeeper.FundCalls, 1)
+	// The community share is funded first.
+	s.Require().NotEmpty(s.distributionKeeper.FundCalls)
 	expectedCommunity := params.CommunityPoolRate.MulInt(s.bankKeeper.LastMintedAmount).TruncateInt()
 	s.Require().Equal(expectedCommunity, s.distributionKeeper.FundCalls[0].Amount.AmountOf(params.MintDenom))
 
-	// Only bonded validators receive allocations, proportional to voting power
-	stakingShare := s.bankKeeper.LastSentAmount
-	s.Require().Equal(s.bankKeeper.LastMintedAmount.Sub(expectedCommunity), stakingShare)
+	// Only bonded validators receive allocations, proportional to voting
+	// power and rounded down to whole coins.
+	stakingShare := s.bankKeeper.LastMintedAmount.Sub(expectedCommunity)
 	s.Require().Len(s.distributionKeeper.AllocateCalls, 2)
-	stakingShareDec := math.LegacyNewDecFromInt(stakingShare)
-	s.Require().Equal(stakingShareDec.MulInt64(3).QuoInt64(4), s.distributionKeeper.AllocateCalls[0].Tokens.AmountOf(params.MintDenom))
-	s.Require().Equal(stakingShareDec.QuoInt64(4), s.distributionKeeper.AllocateCalls[1].Tokens.AmountOf(params.MintDenom))
+	val1 := stakingShare.MulRaw(3).QuoRaw(4)
+	val2 := stakingShare.QuoRaw(4)
+	s.Require().Equal(math.LegacyNewDecFromInt(val1), s.distributionKeeper.AllocateCalls[0].Tokens.AmountOf(params.MintDenom))
+	s.Require().Equal(math.LegacyNewDecFromInt(val2), s.distributionKeeper.AllocateCalls[1].Tokens.AmountOf(params.MintDenom))
+
+	// Exactly what the validators were credited with was sent to the
+	// distribution module.
+	s.Require().Equal(val1.Add(val2), s.bankKeeper.LastSentAmount)
+}
+
+// The coins sent to the distribution module must be exactly the sum of what
+// the validators are credited with, and every minted coin must end up either
+// with a validator or in the community pool. The stake sets are ones where
+// rounded decimal shares do not add up to 1.
+func (s *KeeperTestSuite) TestMintCoins_AllocationMatchesCoinsSent() {
+	million := math.NewIntWithDecimal(1, 24) // 1M EPIX in aepix
+
+	equal := func(n int, stake int64) []math.Int {
+		out := make([]math.Int, n)
+		for i := range out {
+			out[i] = million.MulRaw(stake)
+		}
+		return out
+	}
+
+	uneven := make([]math.Int, 21)
+	for i := range uneven {
+		// 21 stakes with no common pattern
+		uneven[i] = million.MulRaw(int64(i*i + 3)).AddRaw(int64(7919 * (i + 1)))
+	}
+
+	testCases := []struct {
+		name   string
+		stakes []math.Int
+	}{
+		{"5:5:5:3 used to credit more than was sent", []math.Int{million.MulRaw(5), million.MulRaw(5), million.MulRaw(5), million.MulRaw(3)}},
+		{"nine equal used to credit less than was sent", equal(9, 1)},
+		{"three equal", equal(3, 1)},
+		{"twenty at 7 and one at 4", append(equal(20, 7), million.MulRaw(4))},
+		{"two validators", []math.Int{million.MulRaw(7), million.MulRaw(3)}},
+		{"21 uneven stakes", uneven},
+		{"one validator far smaller than the rest", []math.Int{million.MulRaw(1000), million.MulRaw(999), math.OneInt()}},
+	}
+
+	for _, tc := range testCases {
+		s.Run(tc.name, func() {
+			s.SetupTest()
+			params := types.DefaultParams()
+			s.Require().NoError(s.keeper.SetParams(s.ctx, params))
+			s.bankKeeper.SetSupply(params.MintDenom, math.NewIntWithDecimal(1, 27))
+
+			s.stakingKeeper.validators = nil
+			total := math.ZeroInt()
+			for i, stake := range tc.stakes {
+				s.stakingKeeper.validators = append(s.stakingKeeper.validators, stakingtypes.Validator{
+					OperatorAddress: sdk.ValAddress(fmt.Appendf(nil, "val%02d", i)).String(),
+					Status:          stakingtypes.Bonded,
+					Tokens:          stake,
+				})
+				total = total.Add(stake)
+			}
+
+			s.Require().NoError(s.keeper.MintCoins(s.ctx))
+			s.Require().True(s.bankKeeper.SendCalled)
+
+			minted := s.bankKeeper.LastMintedAmount
+			sent := s.bankKeeper.LastSentAmount
+			communityShare := params.CommunityPoolRate.MulInt(minted).TruncateInt()
+			stakingShare := minted.Sub(communityShare)
+
+			// Credited to validators == coins sent to the distribution module.
+			allocated := math.LegacyZeroDec()
+			for _, call := range s.distributionKeeper.AllocateCalls {
+				amount := call.Tokens.AmountOf(params.MintDenom)
+				s.Require().True(amount.IsInteger(), "validator amount %s is not a whole coin", amount)
+				allocated = allocated.Add(amount)
+
+				// Each validator gets its exact share rounded down.
+				tokens := call.Validator.GetTokens()
+				s.Require().Equal(stakingShare.Mul(tokens).Quo(total), amount.TruncateInt())
+			}
+			s.Require().Equal(math.LegacyNewDecFromInt(sent).String(), allocated.String())
+
+			// Nothing is lost: sent + community pool funding == minted.
+			funded := math.ZeroInt()
+			for _, call := range s.distributionKeeper.FundCalls {
+				funded = funded.Add(call.Amount.AmountOf(params.MintDenom))
+			}
+			s.Require().Equal(minted, sent.Add(funded))
+
+			// The rounding remainder is less than one base unit per validator.
+			remainder := stakingShare.Sub(sent)
+			s.Require().False(remainder.IsNegative())
+			s.Require().True(remainder.LT(math.NewInt(int64(len(tc.stakes)))), "remainder %s", remainder)
+		})
+	}
 }
 
 // Only the bonded set is loaded: the number of validator records read per
