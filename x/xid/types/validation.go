@@ -122,6 +122,9 @@ func ValidateDNSRecordType(rt uint32) error {
 }
 
 const (
+	// MaxDNSRecordType is the largest record type the DNS record key can
+	// hold: it keeps 16 bits of the type.
+	MaxDNSRecordType uint32 = 65535
 	// MaxDNSTTL is the maximum allowed TTL (7 days).
 	MaxDNSTTL uint32 = 604800
 	// MinDNSTTL is the minimum allowed TTL (60 seconds). TTL=0 is also allowed (resolver default).

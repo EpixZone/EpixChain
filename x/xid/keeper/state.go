@@ -470,8 +470,7 @@ func (k Keeper) ImportLinkedIdentityEntry(ctx sdk.Context, tld, name string, ide
 		}
 	}
 
-	revoked := !identity.Active && (identity.RevokedAt != 0 || identity.RevokedAtTime != 0)
-	if revoked {
+	if identity.IsRevoked() {
 		// A revoked identity is not in the RLN roster.
 		identity.RlnCommitment = ""
 	} else {

@@ -4,6 +4,8 @@ import (
 	"fmt"
 
 	"cosmossdk.io/math"
+
+	sdk "github.com/cosmos/cosmos-sdk/types"
 )
 
 // DefaultGenesisState returns the default genesis state with the .epix TLD
@@ -34,7 +36,14 @@ func DefaultEpixTLD() TLDConfig {
 	}
 }
 
-// Validate performs basic validation of the genesis state
+// Validate checks that the genesis state can be imported and used: every key
+// InitGenesis writes must be the one the live code reads, and nothing in the
+// file may make InitGenesis panic.
+//
+// It does not apply every limit the messages apply today. Profiles, DNS
+// values and TTLs, identity labels and address lengths were not checked on
+// the precompile path before v0.7.6, so a chain's own export can hold
+// records above those limits, and it must still import.
 func (gs GenesisState) Validate() error {
 	if err := gs.Params.Validate(); err != nil {
 		return fmt.Errorf("invalid params: %w", err)
@@ -45,6 +54,11 @@ func (gs GenesisState) Validate() error {
 		if err := ValidateTLD(tld.Tld); err != nil {
 			return fmt.Errorf("invalid TLD %q: %w", tld.Tld, err)
 		}
+		// Every lookup lowercases the TLD first, so a config stored under
+		// another spelling would never be found.
+		if tld.Tld != NormalizeTLD(tld.Tld) {
+			return fmt.Errorf("invalid TLD %q: must be lowercase", tld.Tld)
+		}
 		if tldMap[tld.Tld] {
 			return fmt.Errorf("duplicate TLD: %s", tld.Tld)
 		}
@@ -53,14 +67,23 @@ func (gs GenesisState) Validate() error {
 		if len(tld.PriceTiers) == 0 {
 			return fmt.Errorf("TLD %q must have at least one price tier", tld.Tld)
 		}
-		for _, tier := range tld.PriceTiers {
-			if tier.Price.IsNegative() {
-				return fmt.Errorf("TLD %q has negative price tier", tld.Tld)
+		for i, tier := range tld.PriceTiers {
+			// A tier written without a price decodes to a nil Int, which
+			// panics on use.
+			if tier.Price.IsNil() {
+				return fmt.Errorf("TLD %q: price tier %d has no price", tld.Tld, i)
 			}
+		}
+		if err := ValidatePriceTiers(tld.PriceTiers); err != nil {
+			return fmt.Errorf("TLD %q: %w", tld.Tld, err)
 		}
 	}
 
 	nameMap := make(map[string]bool)
+	// The identity reverse index and the RLN commitment index each hold one
+	// entry per key for the whole chain.
+	identityNames := make(map[string]string)
+	commitmentHolders := make(map[string]string)
 	for _, entry := range gs.Names {
 		fullName := entry.Record.Name + "." + entry.Record.Tld
 		if nameMap[fullName] {
@@ -70,6 +93,62 @@ func (gs GenesisState) Validate() error {
 
 		if !tldMap[entry.Record.Tld] {
 			return fmt.Errorf("name %q references non-existent TLD %q", fullName, entry.Record.Tld)
+		}
+
+		// Every lookup lowercases the name first, so a record stored under
+		// another spelling could never be resolved, updated or transferred.
+		if err := ValidateName(entry.Record.Name); err != nil {
+			return fmt.Errorf("name %q: %w", fullName, err)
+		}
+		if entry.Record.Name != NormalizeName(entry.Record.Name) {
+			return fmt.Errorf("name %q: must be lowercase", fullName)
+		}
+
+		// The owner checks compare the stored string with the sender's
+		// address string, so only that spelling (lowercase bech32) can ever
+		// act as the owner.
+		owner, err := sdk.AccAddressFromBech32(entry.Record.Owner)
+		if err != nil {
+			return fmt.Errorf("name %q: invalid owner %q: %w", fullName, entry.Record.Owner, err)
+		}
+		if owner.String() != entry.Record.Owner {
+			return fmt.Errorf("name %q: owner %q is not in its canonical form %q", fullName, entry.Record.Owner, owner.String())
+		}
+
+		// The DNS record key holds 16 bits of the record type and one record
+		// per type.
+		dnsTypes := make(map[uint32]bool, len(entry.DnsRecords))
+		for _, dns := range entry.DnsRecords {
+			if dns.RecordType > MaxDNSRecordType {
+				return fmt.Errorf("name %q: DNS record type %d is above the maximum of %d", fullName, dns.RecordType, MaxDNSRecordType)
+			}
+			if dnsTypes[dns.RecordType] {
+				return fmt.Errorf("name %q: duplicate DNS record type %d", fullName, dns.RecordType)
+			}
+			dnsTypes[dns.RecordType] = true
+		}
+
+		for _, identity := range entry.LinkedIdentities {
+			// Keyed like the reverse index, so two addresses that would
+			// share its entry are caught too.
+			reverseKey := string(LinkedIdentityReverseKey(identity.Address))
+			if holder, taken := identityNames[reverseKey]; taken {
+				return fmt.Errorf("name %q: identity address %q is already linked to %s", fullName, identity.Address, holder)
+			}
+			identityNames[reverseKey] = fullName
+
+			// A revoked identity is not in the RLN roster: the import
+			// drops its commitment.
+			if identity.IsRevoked() || identity.RlnCommitment == "" {
+				continue
+			}
+			if err := ValidateRlnCommitment(identity.RlnCommitment); err != nil {
+				return fmt.Errorf("name %q: identity %q: %w", fullName, identity.Address, err)
+			}
+			if holder, taken := commitmentHolders[identity.RlnCommitment]; taken {
+				return fmt.Errorf("name %q: identity %q: RLN commitment is already held by %s", fullName, identity.Address, holder)
+			}
+			commitmentHolders[identity.RlnCommitment] = fmt.Sprintf("identity %q of %s", identity.Address, fullName)
 		}
 	}
 
