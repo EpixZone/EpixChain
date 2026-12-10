@@ -71,7 +71,7 @@ func (s *TxTestSuite) TestWrites_EmitTheCosmosEventsOfTheMsgServer() {
 			xid.RegisterMethod,
 			[]interface{}{"second", "epix"},
 			func(k types.MsgServer, ctx sdk.Context) error {
-				_, err := k.RegisterName(ctx, &types.MsgRegisterName{Owner: owner, Name: "second", Tld: "epix"})
+				_, err := k.RegisterName(ctx, msgSide.keeper.CommitForTest(ctx, &types.MsgRegisterName{Owner: owner, Name: "second", Tld: "epix"}))
 				return err
 			},
 			[]string{"xid_name_registered"},
@@ -105,63 +105,63 @@ func (s *TxTestSuite) TestWrites_EmitTheCosmosEventsOfTheMsgServer() {
 		},
 		{
 			xid.LinkIdentityMethod,
-			[]interface{}{"alice", "epix", "epix1identity", "label", ""},
+			[]interface{}{"alice", "epix", types.TestIdentityAddress("identity"), "label", ""},
 			func(k types.MsgServer, ctx sdk.Context) error {
-				_, err := k.LinkIdentity(ctx, &types.MsgLinkIdentity{Owner: owner, Name: "alice", Tld: "epix", Identity: types.LinkedIdentity{Address: "epix1identity", Label: "label"}})
+				_, err := k.LinkIdentity(ctx, types.SignLinkForTest(ctx.ChainID(), &types.MsgLinkIdentity{Owner: owner, Name: "alice", Tld: "epix", Identity: types.LinkedIdentity{Address: types.TestIdentityAddress("identity"), Label: "label"}}))
 				return err
 			},
 			[]string{"xid_identity_linked", "xid_content_root_updated"},
 		},
 		{
 			xid.UnlinkIdentityMethod,
-			[]interface{}{"alice", "epix", "epix1identity"},
+			[]interface{}{"alice", "epix", types.TestIdentityAddress("identity")},
 			func(k types.MsgServer, ctx sdk.Context) error {
-				_, err := k.UnlinkIdentity(ctx, &types.MsgUnlinkIdentity{Owner: owner, Name: "alice", Tld: "epix", Address: "epix1identity"})
+				_, err := k.UnlinkIdentity(ctx, &types.MsgUnlinkIdentity{Owner: owner, Name: "alice", Tld: "epix", Address: types.TestIdentityAddress("identity")})
 				return err
 			},
 			[]string{"xid_identity_unlinked", "xid_content_root_updated"},
 		},
 		{
 			xid.RemoveIdentityMethod,
-			[]interface{}{"alice", "epix", "epix1identity"},
+			[]interface{}{"alice", "epix", types.TestIdentityAddress("identity")},
 			func(k types.MsgServer, ctx sdk.Context) error {
-				_, err := k.RemoveIdentity(ctx, &types.MsgRemoveIdentity{Owner: owner, Name: "alice", Tld: "epix", Address: "epix1identity"})
+				_, err := k.RemoveIdentity(ctx, &types.MsgRemoveIdentity{Owner: owner, Name: "alice", Tld: "epix", Address: types.TestIdentityAddress("identity")})
 				return err
 			},
 			[]string{"xid_identity_removed"},
 		},
 		{
 			xid.LinkIdentityMethod,
-			[]interface{}{"alice", "epix", "epix1rln", "label", rln},
+			[]interface{}{"alice", "epix", types.TestIdentityAddress("rln"), "label", rln},
 			func(k types.MsgServer, ctx sdk.Context) error {
-				_, err := k.LinkIdentity(ctx, &types.MsgLinkIdentity{Owner: owner, Name: "alice", Tld: "epix", Identity: types.LinkedIdentity{Address: "epix1rln", Label: "label", RlnCommitment: rln}})
+				_, err := k.LinkIdentity(ctx, types.SignLinkForTest(ctx.ChainID(), &types.MsgLinkIdentity{Owner: owner, Name: "alice", Tld: "epix", Identity: types.LinkedIdentity{Address: types.TestIdentityAddress("rln"), Label: "label", RlnCommitment: rln}}))
 				return err
 			},
 			[]string{"xid_identity_linked", "xid_rln_commitment_set"},
 		},
 		{
 			xid.LinkIdentityMethod,
-			[]interface{}{"alice", "epix", "epix1rln", "renamed", ""},
+			[]interface{}{"alice", "epix", types.TestIdentityAddress("rln"), "renamed", ""},
 			func(k types.MsgServer, ctx sdk.Context) error {
-				_, err := k.LinkIdentity(ctx, &types.MsgLinkIdentity{Owner: owner, Name: "alice", Tld: "epix", Identity: types.LinkedIdentity{Address: "epix1rln", Label: "renamed"}})
+				_, err := k.LinkIdentity(ctx, types.SignLinkForTest(ctx.ChainID(), &types.MsgLinkIdentity{Owner: owner, Name: "alice", Tld: "epix", Identity: types.LinkedIdentity{Address: types.TestIdentityAddress("rln"), Label: "renamed"}}))
 				return err
 			},
 			[]string{"xid_identity_linked", "xid_rln_commitment_set"},
 		},
 		{
 			xid.LinkIdentityMethod,
-			[]interface{}{"alice", "epix", "epix1rln", "renamed", rln},
+			[]interface{}{"alice", "epix", types.TestIdentityAddress("rln"), "renamed", rln},
 			func(k types.MsgServer, ctx sdk.Context) error {
-				_, err := k.LinkIdentity(ctx, &types.MsgLinkIdentity{Owner: owner, Name: "alice", Tld: "epix", Identity: types.LinkedIdentity{Address: "epix1rln", Label: "renamed", RlnCommitment: rln}})
+				_, err := k.LinkIdentity(ctx, types.SignLinkForTest(ctx.ChainID(), &types.MsgLinkIdentity{Owner: owner, Name: "alice", Tld: "epix", Identity: types.LinkedIdentity{Address: types.TestIdentityAddress("rln"), Label: "renamed", RlnCommitment: rln}}))
 				return err
 			},
 			[]string{"xid_identity_linked", "xid_rln_commitment_set"},
 		},
 		{
 			xid.UnlinkIdentityMethod,
-			[]interface{}{"alice", "epix", "epix1rln"},
+			[]interface{}{"alice", "epix", types.TestIdentityAddress("rln")},
 			func(k types.MsgServer, ctx sdk.Context) error {
-				_, err := k.UnlinkIdentity(ctx, &types.MsgUnlinkIdentity{Owner: owner, Name: "alice", Tld: "epix", Address: "epix1rln"})
+				_, err := k.UnlinkIdentity(ctx, &types.MsgUnlinkIdentity{Owner: owner, Name: "alice", Tld: "epix", Address: types.TestIdentityAddress("rln")})
 				return err
 			},
 			[]string{"xid_identity_unlinked", "xid_rln_commitment_set"},

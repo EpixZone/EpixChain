@@ -49,7 +49,7 @@ func TestGenesis_RoundTripKeepsPrimaryNamesFeesAndRemovedIdentities(t *testing.T
 	k.SetTLDConfig(ctx, tld)
 
 	register := func(owner sdk.AccAddress, name string) {
-		_, err := k.RegisterName(ctx, &types.MsgRegisterName{Owner: owner.String(), Name: name, Tld: "epix"})
+		_, err := k.RegisterName(ctx, k.CommitForTest(ctx, &types.MsgRegisterName{Owner: owner.String(), Name: name, Tld: "epix"}))
 		require.NoError(t, err)
 	}
 	mallory := sdk.AccAddress([]byte("mallory_____________"))
@@ -64,15 +64,15 @@ func TestGenesis_RoundTripKeepsPrimaryNamesFeesAndRemovedIdentities(t *testing.T
 	require.NoError(t, err)
 
 	// Alice links two identities, then unlinks and removes one of them.
-	for _, address := range []string{"epix1kept", "epix1removed"} {
-		_, err := k.LinkIdentity(ctx, &types.MsgLinkIdentity{
+	for _, address := range []string{types.TestIdentityAddress("kept"), types.TestIdentityAddress("removed")} {
+		_, err := k.LinkIdentity(ctx, types.SignLinkForTest(ctx.ChainID(), &types.MsgLinkIdentity{
 			Owner: genAlice.String(), Name: "alice", Tld: "epix", Identity: types.LinkedIdentity{Address: address, Label: "device"},
-		})
+		}))
 		require.NoError(t, err)
 	}
-	_, err = k.UnlinkIdentity(ctx, &types.MsgUnlinkIdentity{Owner: genAlice.String(), Name: "alice", Tld: "epix", Address: "epix1removed"})
+	_, err = k.UnlinkIdentity(ctx, &types.MsgUnlinkIdentity{Owner: genAlice.String(), Name: "alice", Tld: "epix", Address: types.TestIdentityAddress("removed")})
 	require.NoError(t, err)
-	_, err = k.RemoveIdentity(ctx, &types.MsgRemoveIdentity{Owner: genAlice.String(), Name: "alice", Tld: "epix", Address: "epix1removed"})
+	_, err = k.RemoveIdentity(ctx, &types.MsgRemoveIdentity{Owner: genAlice.String(), Name: "alice", Tld: "epix", Address: types.TestIdentityAddress("removed")})
 	require.NoError(t, err)
 
 	require.Equal(t, "zed", reverseName(t, ctx, k, genAlice))
@@ -82,7 +82,7 @@ func TestGenesis_RoundTripKeepsPrimaryNamesFeesAndRemovedIdentities(t *testing.T
 	require.Len(t, exported.PrimaryNames, 3)
 	require.Equal(t, "1250", exported.TotalFeesBurned)
 	require.Equal(t, []types.TLDFeesBurnedEntry{{Tld: "epix", Amount: "1250"}}, exported.TldFeesBurned)
-	require.Equal(t, []types.RemovedIdentityEntry{{Address: "epix1removed", Tld: "epix", Name: "alice"}}, exported.RemovedIdentities)
+	require.Equal(t, []types.RemovedIdentityEntry{{Address: types.TestIdentityAddress("removed"), Tld: "epix", Name: "alice"}}, exported.RemovedIdentities)
 
 	ctx2, k2 := newGenesisKeeper(t, 500)
 	xid.InitGenesis(ctx2, k2, throughJSON(t, exported))
@@ -110,19 +110,19 @@ func TestGenesis_RoundTripKeepsPrimaryNamesFeesAndRemovedIdentities(t *testing.T
 
 	// The removed address is still bound to alice.epix: another name cannot
 	// link it, alice.epix can.
-	_, name, found := k2.GetLinkedIdentityOwner(ctx2, "epix1removed")
+	_, name, found := k2.GetLinkedIdentityOwner(ctx2, types.TestIdentityAddress("removed"))
 	require.True(t, found)
 	require.Equal(t, "alice", name)
-	_, err = k2.LinkIdentity(ctx2, &types.MsgLinkIdentity{
-		Owner: genBob.String(), Name: "bob", Tld: "epix", Identity: types.LinkedIdentity{Address: "epix1removed", Label: "device"},
-	})
+	_, err = k2.LinkIdentity(ctx2, types.SignLinkForTest(ctx2.ChainID(), &types.MsgLinkIdentity{
+		Owner: genBob.String(), Name: "bob", Tld: "epix", Identity: types.LinkedIdentity{Address: types.TestIdentityAddress("removed"), Label: "device"},
+	}))
 	require.ErrorIs(t, err, types.ErrIdentityAlreadyLinked)
-	res, err := k2.ReverseResolveByIdentity(ctx2, &types.QueryReverseResolveByIdentityRequest{Address: "epix1removed"})
+	res, err := k2.ReverseResolveByIdentity(ctx2, &types.QueryReverseResolveByIdentityRequest{Address: types.TestIdentityAddress("removed")})
 	require.NoError(t, err)
 	require.Nil(t, res.NameRecord, "a removed identity does not resolve to its name")
-	_, err = k2.LinkIdentity(ctx2, &types.MsgLinkIdentity{
-		Owner: genAlice.String(), Name: "alice", Tld: "epix", Identity: types.LinkedIdentity{Address: "epix1removed", Label: "back"},
-	})
+	_, err = k2.LinkIdentity(ctx2, types.SignLinkForTest(ctx2.ChainID(), &types.MsgLinkIdentity{
+		Owner: genAlice.String(), Name: "alice", Tld: "epix", Identity: types.LinkedIdentity{Address: types.TestIdentityAddress("removed"), Label: "back"},
+	}))
 	require.NoError(t, err)
 
 	// A second export of an untouched import gives the same file.
@@ -175,7 +175,7 @@ func TestGenesis_ExportLeavesOutStalePrimaryNames(t *testing.T) {
 	ctx, k := newGenesisKeeper(t, 100)
 	k.SetTLDConfig(ctx, genesisTLD())
 	for owner, name := range map[string]string{genAlice.String(): "alice", genBob.String(): "bob"} {
-		_, err := k.RegisterName(ctx, &types.MsgRegisterName{Owner: owner, Name: name, Tld: "epix"})
+		_, err := k.RegisterName(ctx, k.CommitForTest(ctx, &types.MsgRegisterName{Owner: owner, Name: name, Tld: "epix"}))
 		require.NoError(t, err)
 	}
 	k.SetPrimaryNameEntry(ctx, genAlice, "epix", "bob")
@@ -191,7 +191,7 @@ func TestGenesisValidate_NewFields(t *testing.T) {
 		return genesisWithNames(
 			types.NameEntry{
 				Record:           types.NameRecord{Name: "alice", Tld: "epix", Owner: genAlice.String()},
-				LinkedIdentities: []types.LinkedIdentity{{Address: "epix1linked"}},
+				LinkedIdentities: []types.LinkedIdentity{{Address: types.TestIdentityAddress("linked")}},
 			},
 			types.NameEntry{Record: types.NameRecord{Name: "bob", Tld: "epix", Owner: genBob.String()}},
 			types.NameEntry{Record: types.NameRecord{Name: "long", Tld: "epix", Owner: long.String()}},
@@ -208,7 +208,7 @@ func TestGenesisValidate_NewFields(t *testing.T) {
 	ok.PrimaryNames = []types.PrimaryNameEntry{primary(genAlice.String(), "alice"), primary(genBob.String(), "bob")}
 	ok.TotalFeesBurned = "30"
 	ok.TldFeesBurned = []types.TLDFeesBurnedEntry{{Tld: "epix", Amount: "30"}}
-	ok.RemovedIdentities = []types.RemovedIdentityEntry{removed("epix1gone", "alice"), removed("epix1gone2", "bob")}
+	ok.RemovedIdentities = []types.RemovedIdentityEntry{removed(types.TestIdentityAddress("gone"), "alice"), removed(types.TestIdentityAddress("gone2"), "bob")}
 	require.NoError(t, ok.Validate())
 
 	cases := map[string]struct {
@@ -245,13 +245,13 @@ func TestGenesisValidate_NewFields(t *testing.T) {
 			gen.RemovedIdentities = []types.RemovedIdentityEntry{removed("", "alice")}
 		}, "has no address"},
 		"removed identity of an unknown name": {func(gen *types.GenesisState) {
-			gen.RemovedIdentities = []types.RemovedIdentityEntry{removed("epix1gone", "nobody")}
+			gen.RemovedIdentities = []types.RemovedIdentityEntry{removed(types.TestIdentityAddress("gone"), "nobody")}
 		}, "non-existent name"},
 		"removed identity that is also linked": {func(gen *types.GenesisState) {
-			gen.RemovedIdentities = []types.RemovedIdentityEntry{removed("epix1linked", "bob")}
+			gen.RemovedIdentities = []types.RemovedIdentityEntry{removed(types.TestIdentityAddress("linked"), "bob")}
 		}, "already bound to alice.epix"},
 		"removed identity listed twice": {func(gen *types.GenesisState) {
-			gen.RemovedIdentities = []types.RemovedIdentityEntry{removed("epix1gone", "alice"), removed("epix1gone", "bob")}
+			gen.RemovedIdentities = []types.RemovedIdentityEntry{removed(types.TestIdentityAddress("gone"), "alice"), removed(types.TestIdentityAddress("gone"), "bob")}
 		}, "already bound to alice.epix"},
 	}
 	for label, tc := range cases {

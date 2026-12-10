@@ -25,15 +25,17 @@ func newTreeResetKeeper(t *testing.T, names ...string) (sdk.Context, keeper.Keep
 	encCfg := moduletestutil.MakeTestEncodingConfig()
 	key := storetypes.NewKVStoreKey(types.StoreKey)
 	tc := testutil.DefaultContextWithDB(t, key, storetypes.NewTransientStoreKey("transient_tree_reset"))
+	// Height 1, so a test can commit to a registration in the block before.
+	ctx := tc.Ctx.WithBlockHeight(1)
 	k := keeper.NewKeeper(encCfg.Codec, key, authtypes.NewModuleAddress("gov").String(), noopBank{}, nil, nil)
-	k.SetTLDConfig(tc.Ctx, types.TLDConfig{Tld: "epix", Enabled: true, PriceTiers: []types.PriceTier{{MaxLength: 64, Price: math.NewInt(1)}}})
+	k.SetTLDConfig(ctx, types.TLDConfig{Tld: "epix", Enabled: true, PriceTiers: []types.PriceTier{{MaxLength: 64, Price: math.NewInt(1)}}})
 	owner := sdk.AccAddress([]byte("owner_______________"))
 	for _, n := range names {
-		_, err := k.RegisterNameRecord(tc.Ctx, owner, "epix", n)
+		_, err := k.RegisterNameRecord(ctx, owner, "epix", n)
 		require.NoError(t, err)
 	}
-	k.RecomputeAndStoreStateDigest(tc.Ctx)
-	return tc.Ctx, k, owner
+	k.RecomputeAndStoreStateDigest(ctx)
+	return ctx, k, owner
 }
 
 // requireProvable checks that a name's proof matches its record and folds up

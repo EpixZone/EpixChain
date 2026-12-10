@@ -13,6 +13,8 @@ import (
 // who committed the previous block. Consensus itself is the attestation —
 // no cryptographic signature is needed because the block proves participation.
 func (k Keeper) BeginBlock(ctx sdk.Context) error {
+	k.PruneExpiredNameCommits(ctx)
+
 	// Stamp the current digest with this block's height+time every block — so a
 	// STABLE digest (no name changes) still carries a fresh block_time for the
 	// signed attestations and the client's freshness check. Runs unconditionally

@@ -1,6 +1,9 @@
 package cli
 
 import (
+	"bytes"
+	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"reflect"
 	"strconv"
@@ -50,12 +53,16 @@ func generatedMsg(t *testing.T, cmd *cobra.Command, from sdk.AccAddress, args ..
 
 var testOwner = sdk.AccAddress([]byte("owner_______________"))
 
+// testSignature is a 65-byte signature in base64. The CLI only decodes it;
+// the chain checks it.
+var testSignature = base64.StdEncoding.EncodeToString(append([]byte{27}, bytes.Repeat([]byte{1}, 64)...))
+
 // link-identity can carry an RLN commitment, and its help says what a
 // re-link without one does.
 func TestLinkIdentityCmd_RlnCommitment(t *testing.T) {
 	commitment := strings.Repeat("0", 63) + "7"
 
-	msg, err := generatedMsg(t, NewLinkIdentityCmd(), testOwner, "alice", "epix", "epix1device", "phone", "--"+FlagRlnCommitment, commitment)
+	msg, err := generatedMsg(t, NewLinkIdentityCmd(), testOwner, "alice", "epix", "epix1device", "phone", "--"+FlagRlnCommitment, commitment, "--"+FlagIdentitySignature, testSignature)
 	require.NoError(t, err)
 	require.Equal(t, "/xid.v1.MsgLinkIdentity", msg["@type"])
 	require.Equal(t, testOwner.String(), msg["owner"])
@@ -63,16 +70,25 @@ func TestLinkIdentityCmd_RlnCommitment(t *testing.T) {
 	require.Equal(t, "epix1device", identity["address"])
 	require.Equal(t, "phone", identity["label"])
 	require.Equal(t, commitment, identity["rln_commitment"])
+	require.Equal(t, testSignature, msg["identity_signature"])
 
 	// without the flag the message carries no commitment
-	msg, err = generatedMsg(t, NewLinkIdentityCmd(), testOwner, "alice", "epix", "epix1device", "phone")
+	msg, err = generatedMsg(t, NewLinkIdentityCmd(), testOwner, "alice", "epix", "epix1device", "phone", "--"+FlagIdentitySignature, testSignature)
 	require.NoError(t, err)
 	identity = msg["identity"].(map[string]interface{})
 	require.Equal(t, "", identity["rln_commitment"])
 
 	// a commitment in the wrong format is refused before anything is sent
-	_, err = generatedMsg(t, NewLinkIdentityCmd(), testOwner, "alice", "epix", "epix1device", "phone", "--"+FlagRlnCommitment, "abc")
+	_, err = generatedMsg(t, NewLinkIdentityCmd(), testOwner, "alice", "epix", "epix1device", "phone", "--"+FlagRlnCommitment, "abc", "--"+FlagIdentitySignature, testSignature)
 	require.ErrorIs(t, err, types.ErrInvalidRlnCommitment)
+
+	// without a signature (an active identity's re-link) none is sent; a
+	// signature that does not decode stops the command
+	msg, err = generatedMsg(t, NewLinkIdentityCmd(), testOwner, "alice", "epix", "epix1device", "phone")
+	require.NoError(t, err)
+	require.Nil(t, msg["identity_signature"])
+	_, err = generatedMsg(t, NewLinkIdentityCmd(), testOwner, "alice", "epix", "epix1device", "phone", "--"+FlagIdentitySignature, "%%%")
+	require.ErrorContains(t, err, "must be base64")
 
 	cmd := NewLinkIdentityCmd()
 	require.Contains(t, cmd.Long, "clears the RLN commitment")
@@ -115,6 +131,7 @@ func TestSetRlnCommitmentCmd(t *testing.T) {
 // with the reason they have none.
 func TestTxCmd_CoversTheOwnerMessages(t *testing.T) {
 	commandOf := map[string]string{
+		"CommitName":       "commit-name",
 		"RegisterName":     "register",
 		"TransferName":     "transfer",
 		"UpdateProfile":    "update-profile",
@@ -191,4 +208,33 @@ func TestSetDNSRecordCmd_HelpListsTheSupportedTypes(t *testing.T) {
 	// 28 is AAAA and 2 is NS, in the one-line help too
 	require.Contains(t, NewSetDNSRecordCmd().Short, "28=AAAA")
 	require.Contains(t, NewDeleteDNSRecordCmd().Short, "28=AAAA")
+}
+
+// commit-name sends the commitment of (name, tld, owner, secret), and
+// register reveals the same secret.
+func TestCommitNameAndRegisterCmds(t *testing.T) {
+	secret := strings.Repeat("ab", 32)
+	secretBytes, err := hex.DecodeString(secret)
+	require.NoError(t, err)
+
+	msg, err := generatedMsg(t, NewCommitNameCmd(), testOwner, "Alice", "EPIX", secret)
+	require.NoError(t, err)
+	require.Equal(t, "/xid.v1.MsgCommitName", msg["@type"])
+	require.Equal(t, testOwner.String(), msg["owner"])
+	want := types.ComputeNameCommitment("alice", "epix", testOwner.Bytes(), secretBytes)
+	require.Equal(t, base64.StdEncoding.EncodeToString(want), msg["commitment"])
+
+	msg, err = generatedMsg(t, NewRegisterNameCmd(), testOwner, "Alice", "EPIX", secret)
+	require.NoError(t, err)
+	require.Equal(t, "/xid.v1.MsgRegisterName", msg["@type"])
+	require.Equal(t, "alice", msg["name"])
+	require.Equal(t, "epix", msg["tld"])
+	require.Equal(t, base64.StdEncoding.EncodeToString(secretBytes), msg["secret"])
+
+	for _, bad := range []string{"abc", strings.Repeat("ab", 31), strings.Repeat("zz", 32)} {
+		_, err = generatedMsg(t, NewCommitNameCmd(), testOwner, "alice", "epix", bad)
+		require.ErrorContains(t, err, "secret must be 64 hex characters")
+		_, err = generatedMsg(t, NewRegisterNameCmd(), testOwner, "alice", "epix", bad)
+		require.ErrorContains(t, err, "secret must be 64 hex characters")
+	}
 }

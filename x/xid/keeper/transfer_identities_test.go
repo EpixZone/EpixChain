@@ -38,10 +38,10 @@ func TestTransferName_RevokesThePreviousOwnersIdentities(t *testing.T) {
 	ctx = ctx.WithBlockHeight(100)
 
 	link := func(owner sdk.AccAddress, name string, identity types.LinkedIdentity) error {
-		_, err := k.LinkIdentity(ctx, &types.MsgLinkIdentity{Owner: owner.String(), Name: name, Tld: "epix", Identity: identity})
+		_, err := k.LinkIdentity(ctx, types.SignLinkForTest(ctx.ChainID(), &types.MsgLinkIdentity{Owner: owner.String(), Name: name, Tld: "epix", Identity: identity}))
 		return err
 	}
-	const laptop, phone, old = "epix1alicelaptop", "epix1alicephone", "epix1aliceoldkey"
+	laptop, phone, old := types.TestIdentityAddress("alicelaptop"), types.TestIdentityAddress("alicephone"), types.TestIdentityAddress("aliceoldkey")
 	require.NoError(t, link(alice, "alice", types.LinkedIdentity{Address: laptop, Label: "laptop", RlnCommitment: commitment("7")}))
 	require.NoError(t, link(alice, "alice", types.LinkedIdentity{Address: phone, Label: "phone"}))
 	require.NoError(t, link(alice, "alice", types.LinkedIdentity{Address: old, Label: "old"}))
@@ -110,7 +110,7 @@ func TestTransferName_RevokesThePreviousOwnersIdentities(t *testing.T) {
 
 	// Alice can use her RLN commitment again on a name she still owns. Her
 	// old keys stay bound to the transferred name.
-	require.NoError(t, link(alice, "alice2", types.LinkedIdentity{Address: "epix1alicenewkey", Label: "laptop", RlnCommitment: commitment("7")}))
+	require.NoError(t, link(alice, "alice2", types.LinkedIdentity{Address: types.TestIdentityAddress("alicenewkey"), Label: "laptop", RlnCommitment: commitment("7")}))
 	require.ErrorIs(t, link(alice, "alice2", types.LinkedIdentity{Address: laptop, Label: "laptop"}), types.ErrIdentityAlreadyLinked)
 
 	// Bob, the owner now, decides about the records: remove one, link one again.

@@ -77,7 +77,7 @@ func (s *TxTestSuite) SetupTest() {
 	encCfg := moduletestutil.MakeTestEncodingConfig()
 	key := storetypes.NewKVStoreKey(types.StoreKey)
 	testCtx := testutil.DefaultContextWithDB(s.T(), key, storetypes.NewTransientStoreKey("transient_test"))
-	s.ctx = testCtx.Ctx
+	s.ctx = testCtx.Ctx.WithBlockHeight(1)
 	s.keeper = keeper.NewKeeper(encCfg.Codec, key, authtypes.NewModuleAddress("gov").String(), noopBank{}, nil, nil)
 	s.p = xid.NewPrecompile(s.keeper, nil)
 	s.stateDB = &logStateDB{}
@@ -101,10 +101,38 @@ func (s *TxTestSuite) contract() *vm.Contract {
 	return vm.NewContract(s.caller, common.HexToAddress(evmtypes.XIDPrecompileAddress), uint256.NewInt(0), 10_000_000, nil)
 }
 
+// withProofs completes the arguments of the two writes that need a step
+// before them, so tests can call them with the arguments they had before
+// v0.7.6: register(name, tld) commits first (one block back) and gets the
+// secret, and linkIdentity(..., rlnCommitment) gets the identity's link
+// proof (an empty signature for an address that is not a test identity).
+func (s *TxTestSuite) withProofs(methodName string, args []interface{}) []interface{} {
+	switch {
+	case methodName == xid.RegisterMethod && len(args) == 2:
+		name, _ := args[0].(string)
+		tld, _ := args[1].(string)
+		owner := sdk.AccAddress(s.caller.Bytes()).String()
+		msg := s.keeper.CommitForTest(s.ctx, &types.MsgRegisterName{Owner: owner, Name: name, Tld: tld})
+		var secret [32]byte
+		copy(secret[:], msg.Secret)
+		return append(args, secret)
+	case methodName == xid.LinkIdentityMethod && len(args) == 5:
+		name, _ := args[0].(string)
+		tld, _ := args[1].(string)
+		address, _ := args[2].(string)
+		msg := types.SignLinkForTest(s.ctx.ChainID(), &types.MsgLinkIdentity{
+			Owner: sdk.AccAddress(s.caller.Bytes()).String(), Name: name, Tld: tld, Identity: types.LinkedIdentity{Address: address},
+		})
+		return append(args, append([]byte{}, msg.IdentitySignature...))
+	}
+	return args
+}
+
 // call runs a precompile write method as s.caller.
 func (s *TxTestSuite) call(methodName string, args ...interface{}) error {
 	method := s.p.Methods[methodName]
 	contract := s.contract()
+	args = s.withProofs(methodName, args)
 	switch methodName {
 	case xid.RegisterMethod:
 		_, err := s.p.Register(s.ctx, contract, s.stateDB, &method, args)
@@ -251,7 +279,7 @@ func (s *TxTestSuite) TestWriteMethods_RejectInvalidUTF8() {
 	setupLogs := len(s.stateDB.logs)
 	err := s.call(xid.LinkIdentityMethod, "alice", "epix", "epix1x\xff", "label", "")
 	s.Require().ErrorIs(err, types.ErrInvalidIdentity)
-	err = s.call(xid.LinkIdentityMethod, "alice", "epix", "epix1x", "l\xffabel", "")
+	err = s.call(xid.LinkIdentityMethod, "alice", "epix", types.TestIdentityAddress("x"), "l\xffabel", "")
 	s.Require().ErrorIs(err, types.ErrInvalidIdentity)
 	s.Require().Empty(s.keeper.GetAllLinkedIdentities(s.ctx, "epix", "alice"))
 
@@ -271,23 +299,23 @@ func (s *TxTestSuite) TestWriteMethods_RejectInvalidUTF8() {
 
 func (s *TxTestSuite) TestLinkIdentity_SetsTheRlnCommitment() {
 	commitment := strings.Repeat("0", 63) + "7"
-	err := s.call(xid.LinkIdentityMethod, "alice", "epix", "epix1identity", "label", strings.Repeat("f", 64))
+	err := s.call(xid.LinkIdentityMethod, "alice", "epix", types.TestIdentityAddress("identity"), "label", strings.Repeat("f", 64))
 	s.Require().ErrorIs(err, types.ErrInvalidRlnCommitment, "above the field modulus")
 	s.Require().Empty(s.keeper.GetAllLinkedIdentities(s.ctx, "epix", "alice"))
 
-	s.Require().NoError(s.call(xid.LinkIdentityMethod, "Alice", "EPIX", "epix1identity", "label", commitment))
-	identity, _ := s.keeper.GetLinkedIdentityEntry(s.ctx, "epix", "alice", "epix1identity")
+	s.Require().NoError(s.call(xid.LinkIdentityMethod, "Alice", "EPIX", types.TestIdentityAddress("identity"), "label", commitment))
+	identity, _ := s.keeper.GetLinkedIdentityEntry(s.ctx, "epix", "alice", types.TestIdentityAddress("identity"))
 	s.Require().Equal(commitment, identity.RlnCommitment)
 	res, err := s.keeper.RlnRoster(s.ctx, &types.QueryRlnRosterRequest{})
 	s.Require().NoError(err)
 	s.Require().Len(res.Entries, 1)
-	s.Require().Equal("epix1identity", res.Entries[0].Address)
+	s.Require().Equal(types.TestIdentityAddress("identity"), res.Entries[0].Address)
 
-	err = s.call(xid.LinkIdentityMethod, "alice", "epix", "epix1other", "label", commitment)
+	err = s.call(xid.LinkIdentityMethod, "alice", "epix", types.TestIdentityAddress("other"), "label", commitment)
 	s.Require().ErrorIs(err, types.ErrRlnCommitmentTaken, "a commitment belongs to one identity")
 
 	// Linking the same address again replaces the commitment; "" clears it.
-	s.Require().NoError(s.call(xid.LinkIdentityMethod, "alice", "epix", "epix1identity", "label", ""))
+	s.Require().NoError(s.call(xid.LinkIdentityMethod, "alice", "epix", types.TestIdentityAddress("identity"), "label", ""))
 	res, err = s.keeper.RlnRoster(s.ctx, &types.QueryRlnRosterRequest{})
 	s.Require().NoError(err)
 	s.Require().Empty(res.Entries)
@@ -295,7 +323,7 @@ func (s *TxTestSuite) TestLinkIdentity_SetsTheRlnCommitment() {
 
 func (s *TxTestSuite) TestLinkIdentity_OnlyTheOwner() {
 	s.caller = common.HexToAddress("0x2222222222222222222222222222222222222222")
-	err := s.call(xid.LinkIdentityMethod, "alice", "epix", "epix1identity", "label", strings.Repeat("0", 63)+"7")
+	err := s.call(xid.LinkIdentityMethod, "alice", "epix", types.TestIdentityAddress("identity"), "label", strings.Repeat("0", 63)+"7")
 	s.Require().ErrorContains(err, "caller is not the owner")
 	res, err := s.keeper.RlnRoster(s.ctx, &types.QueryRlnRosterRequest{})
 	s.Require().NoError(err)
@@ -303,17 +331,17 @@ func (s *TxTestSuite) TestLinkIdentity_OnlyTheOwner() {
 }
 
 func (s *TxTestSuite) TestUnlinkIdentity_RejectsAlreadyUnlinked() {
-	err := s.call(xid.LinkIdentityMethod, "alice", "epix", "epix1identity", "label", "")
+	err := s.call(xid.LinkIdentityMethod, "alice", "epix", types.TestIdentityAddress("identity"), "label", "")
 	s.Require().NoError(err)
-	err = s.call(xid.UnlinkIdentityMethod, "alice", "epix", "epix1identity")
+	err = s.call(xid.UnlinkIdentityMethod, "alice", "epix", types.TestIdentityAddress("identity"))
 	s.Require().NoError(err)
-	first, _ := s.keeper.GetLinkedIdentityEntry(s.ctx, "epix", "alice", "epix1identity")
+	first, _ := s.keeper.GetLinkedIdentityEntry(s.ctx, "epix", "alice", types.TestIdentityAddress("identity"))
 
 	s.ctx = s.ctx.WithBlockHeight(s.ctx.BlockHeight() + 10)
-	err = s.call(xid.UnlinkIdentityMethod, "alice", "epix", "epix1identity")
+	err = s.call(xid.UnlinkIdentityMethod, "alice", "epix", types.TestIdentityAddress("identity"))
 	s.Require().ErrorContains(err, "already unlinked")
 
-	again, _ := s.keeper.GetLinkedIdentityEntry(s.ctx, "epix", "alice", "epix1identity")
+	again, _ := s.keeper.GetLinkedIdentityEntry(s.ctx, "epix", "alice", types.TestIdentityAddress("identity"))
 	s.Require().Equal(first.RevokedAt, again.RevokedAt, "a second unlink must not rewrite RevokedAt")
 
 	// An empty address is not refused as such: there is just no such record.
@@ -353,9 +381,9 @@ func (s *TxTestSuite) TestWriteMethods_NormalizeNameCase() {
 	_, found = s.keeper.GetDNSRecordEntry(s.ctx, "epix", "alice", types.DNSRecordTypeA)
 	s.Require().False(found)
 
-	err = s.call(xid.LinkIdentityMethod, "Alice", "epix", "epix1identity", "label", "")
+	err = s.call(xid.LinkIdentityMethod, "Alice", "epix", types.TestIdentityAddress("identity"), "label", "")
 	s.Require().NoError(err)
-	err = s.call(xid.UnlinkIdentityMethod, "Alice", "epix", "epix1identity")
+	err = s.call(xid.UnlinkIdentityMethod, "Alice", "epix", types.TestIdentityAddress("identity"))
 	s.Require().NoError(err)
 
 	err = s.call(xid.SetPrimaryNameMethod, "Alice", "EPIX")

@@ -34,6 +34,7 @@ const (
 	Msg_SetPrimaryName_FullMethodName    = "/xid.v1.Msg/SetPrimaryName"
 	Msg_SetRlnCommitment_FullMethodName  = "/xid.v1.Msg/SetRlnCommitment"
 	Msg_RemoveIdentity_FullMethodName    = "/xid.v1.Msg/RemoveIdentity"
+	Msg_CommitName_FullMethodName        = "/xid.v1.Msg/CommitName"
 )
 
 // MsgClient is the client API for Msg service.
@@ -74,6 +75,9 @@ type MsgClient interface {
 	// RemoveIdentity deletes a revoked linked identity record from a name,
 	// which frees its slot under the per-name record limit.
 	RemoveIdentity(ctx context.Context, in *MsgRemoveIdentity, opts ...grpc.CallOption) (*MsgRemoveIdentityResponse, error)
+	// CommitName stores a commitment to a name registration. MsgRegisterName
+	// must reveal a commitment that is at least one block old.
+	CommitName(ctx context.Context, in *MsgCommitName, opts ...grpc.CallOption) (*MsgCommitNameResponse, error)
 }
 
 type msgClient struct {
@@ -234,6 +238,16 @@ func (c *msgClient) RemoveIdentity(ctx context.Context, in *MsgRemoveIdentity, o
 	return out, nil
 }
 
+func (c *msgClient) CommitName(ctx context.Context, in *MsgCommitName, opts ...grpc.CallOption) (*MsgCommitNameResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(MsgCommitNameResponse)
+	err := c.cc.Invoke(ctx, Msg_CommitName_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // MsgServer is the server API for Msg service.
 // All implementations must embed UnimplementedMsgServer
 // for forward compatibility.
@@ -272,6 +286,9 @@ type MsgServer interface {
 	// RemoveIdentity deletes a revoked linked identity record from a name,
 	// which frees its slot under the per-name record limit.
 	RemoveIdentity(context.Context, *MsgRemoveIdentity) (*MsgRemoveIdentityResponse, error)
+	// CommitName stores a commitment to a name registration. MsgRegisterName
+	// must reveal a commitment that is at least one block old.
+	CommitName(context.Context, *MsgCommitName) (*MsgCommitNameResponse, error)
 	mustEmbedUnimplementedMsgServer()
 }
 
@@ -326,6 +343,9 @@ func (UnimplementedMsgServer) SetRlnCommitment(context.Context, *MsgSetRlnCommit
 }
 func (UnimplementedMsgServer) RemoveIdentity(context.Context, *MsgRemoveIdentity) (*MsgRemoveIdentityResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method RemoveIdentity not implemented")
+}
+func (UnimplementedMsgServer) CommitName(context.Context, *MsgCommitName) (*MsgCommitNameResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method CommitName not implemented")
 }
 func (UnimplementedMsgServer) mustEmbedUnimplementedMsgServer() {}
 func (UnimplementedMsgServer) testEmbeddedByValue()             {}
@@ -618,6 +638,24 @@ func _Msg_RemoveIdentity_Handler(srv interface{}, ctx context.Context, dec func(
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Msg_CommitName_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MsgCommitName)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MsgServer).CommitName(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Msg_CommitName_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MsgServer).CommitName(ctx, req.(*MsgCommitName))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Msg_ServiceDesc is the grpc.ServiceDesc for Msg service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -684,6 +722,10 @@ var Msg_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "RemoveIdentity",
 			Handler:    _Msg_RemoveIdentity_Handler,
+		},
+		{
+			MethodName: "CommitName",
+			Handler:    _Msg_CommitName_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

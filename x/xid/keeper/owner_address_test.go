@@ -59,13 +59,13 @@ func TestRegisterName_RefusesOwnerThatIsNot20Bytes(t *testing.T) {
 
 	msg := &types.MsgRegisterName{Owner: long.String(), Name: "bbb", Tld: "epix"}
 	require.ErrorIs(t, msg.ValidateBasic(), errortypes.ErrInvalidAddress)
-	_, err := k.RegisterName(ctx, msg)
+	_, err := k.RegisterName(ctx, k.CommitForTest(ctx, msg))
 	require.ErrorIs(t, err, errortypes.ErrInvalidAddress)
 
 	require.False(t, k.HasNameRecord(ctx, "epix", "bbb"))
 	require.Zero(t, k.GetOwnerCount(ctx, victim))
 
-	msg = &types.MsgRegisterName{Owner: owner.String(), Name: "bbb", Tld: "epix"}
+	msg = k.CommitForTest(ctx, &types.MsgRegisterName{Owner: owner.String(), Name: "bbb", Tld: "epix"})
 	require.NoError(t, msg.ValidateBasic())
 	_, err = k.RegisterName(ctx, msg)
 	require.NoError(t, err)

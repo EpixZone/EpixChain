@@ -40,15 +40,15 @@ func (s *MsgServerTestSuite) TestDNSEvents_NameTheRecordType() {
 // set, an unlink and a transfer.
 func (s *MsgServerTestSuite) TestRlnCommitmentEvents_FollowEveryChange() {
 	owner := s.alice.String()
-	const device = "epix1device"
+	device := types.TestIdentityAddress("device")
 	c1, c2, c3 := commitment("1"), commitment("2"), commitment("3")
 
 	link := func(address, rln string) (linked, set []map[string]string) {
 		set = s.eventsOf("xid_rln_commitment_set", func() {
-			_, err := s.keeper.LinkIdentity(s.ctx, &types.MsgLinkIdentity{
+			_, err := s.keeper.LinkIdentity(s.ctx, types.SignLinkForTest(s.ctx.ChainID(), &types.MsgLinkIdentity{
 				Owner: owner, Name: "first", Tld: "epix",
 				Identity: types.LinkedIdentity{Address: address, Label: "label", RlnCommitment: rln},
-			})
+			}))
 			s.Require().NoError(err)
 		})
 		for _, ev := range s.ctx.EventManager().Events() {
@@ -86,7 +86,7 @@ func (s *MsgServerTestSuite) TestRlnCommitmentEvents_FollowEveryChange() {
 	s.Require().Equal(changed(device, "", c2), set)
 
 	// a link without a commitment is not a commitment change
-	_, set = link("epix1plain", "")
+	_, set = link(types.TestIdentityAddress("plain"), "")
 	s.Require().Empty(set)
 
 	// MsgSetRlnCommitment
@@ -105,7 +105,7 @@ func (s *MsgServerTestSuite) TestRlnCommitmentEvents_FollowEveryChange() {
 
 	// an unlink of an identity without a commitment reports none
 	set = s.eventsOf("xid_rln_commitment_set", func() {
-		_, err := s.keeper.UnlinkIdentity(s.ctx, &types.MsgUnlinkIdentity{Owner: owner, Name: "first", Tld: "epix", Address: "epix1plain"})
+		_, err := s.keeper.UnlinkIdentity(s.ctx, &types.MsgUnlinkIdentity{Owner: owner, Name: "first", Tld: "epix", Address: types.TestIdentityAddress("plain")})
 		s.Require().NoError(err)
 	})
 	s.Require().Empty(set)

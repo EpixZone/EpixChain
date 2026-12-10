@@ -33,6 +33,9 @@ const (
 
 	SetPrimaryNameMethod = "setPrimaryName"
 
+	CommitNameMethod       = "commitName"
+	SetRlnCommitmentMethod = "setRlnCommitment"
+
 	// Queries
 	ResolveMethod                  = "resolve"
 	ReverseResolveMethod           = "reverseResolve"
@@ -47,6 +50,11 @@ const (
 	AttestStateDigestMethod        = "attestStateDigest"
 	GetPrimaryNameMethod           = "getPrimaryName"
 	ReverseResolveByIdentityMethod = "reverseResolveByIdentity"
+	GetNameCommitMethod            = "getNameCommit"
+	GetNamesByOwnerMethod          = "getNamesByOwner"
+	GetTLDMethod                   = "getTLD"
+	GetParamsMethod                = "getParams"
+	GetDNSRecordsMethod            = "getDNSRecords"
 )
 
 var _ vm.PrecompiledContract = &Precompile{}
@@ -150,6 +158,10 @@ func (p Precompile) Execute(ctx sdk.Context, stateDB vm.StateDB, contract *vm.Co
 		bz, err = p.AttestStateDigest(ctx, contract, stateDB, method, args)
 	case SetPrimaryNameMethod:
 		bz, err = p.SetPrimaryName(ctx, contract, stateDB, method, args)
+	case CommitNameMethod:
+		bz, err = p.CommitName(ctx, contract, stateDB, method, args)
+	case SetRlnCommitmentMethod:
+		bz, err = p.SetRlnCommitment(ctx, contract, stateDB, method, args)
 
 	// Queries
 	case ResolveMethod:
@@ -176,6 +188,16 @@ func (p Precompile) Execute(ctx sdk.Context, stateDB vm.StateDB, contract *vm.Co
 		bz, err = p.GetPrimaryName(ctx, method, args)
 	case ReverseResolveByIdentityMethod:
 		bz, err = p.ReverseResolveByIdentity(ctx, method, args)
+	case GetNameCommitMethod:
+		bz, err = p.GetNameCommit(ctx, method, args)
+	case GetNamesByOwnerMethod:
+		bz, err = p.GetNamesByOwner(ctx, method, args)
+	case GetTLDMethod:
+		bz, err = p.GetTLD(ctx, method, args)
+	case GetParamsMethod:
+		bz, err = p.GetParams(ctx, method, args)
+	case GetDNSRecordsMethod:
+		bz, err = p.GetDNSRecords(ctx, method, args)
 	default:
 		return nil, fmt.Errorf(cmn.ErrUnknownMethod, method.Name)
 	}
@@ -186,7 +208,8 @@ func (p Precompile) Execute(ctx sdk.Context, stateDB vm.StateDB, contract *vm.Co
 // IsTransaction checks if the given method is a state-changing transaction
 func (Precompile) IsTransaction(method *abi.Method) bool {
 	switch method.Name {
-	case RegisterMethod, TransferNameMethod, UpdateProfileMethod, SetDNSRecordMethod, DeleteDNSRecordMethod, LinkIdentityMethod, UnlinkIdentityMethod, RemoveIdentityMethod, AttestStateDigestMethod, SetPrimaryNameMethod:
+	case RegisterMethod, TransferNameMethod, UpdateProfileMethod, SetDNSRecordMethod, DeleteDNSRecordMethod, LinkIdentityMethod, UnlinkIdentityMethod, RemoveIdentityMethod, AttestStateDigestMethod, SetPrimaryNameMethod,
+		CommitNameMethod, SetRlnCommitmentMethod:
 		return true
 	default:
 		return false

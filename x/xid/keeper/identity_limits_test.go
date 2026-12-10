@@ -51,9 +51,9 @@ func (s *IdentityLimitsTestSuite) SetupTest() {
 		Enabled:    true,
 		PriceTiers: []types.PriceTier{{MaxLength: 64, Price: math.NewInt(1)}},
 	})
-	_, err := s.keeper.RegisterName(s.ctx, &types.MsgRegisterName{Owner: s.alice.String(), Name: "alice", Tld: "epix"})
+	_, err := s.keeper.RegisterName(s.ctx, s.keeper.CommitForTest(s.ctx, &types.MsgRegisterName{Owner: s.alice.String(), Name: "alice", Tld: "epix"}))
 	s.Require().NoError(err)
-	_, err = s.keeper.RegisterName(s.ctx, &types.MsgRegisterName{Owner: s.bob.String(), Name: "bob", Tld: "epix"})
+	_, err = s.keeper.RegisterName(s.ctx, s.keeper.CommitForTest(s.ctx, &types.MsgRegisterName{Owner: s.bob.String(), Name: "bob", Tld: "epix"}))
 	s.Require().NoError(err)
 }
 
@@ -63,6 +63,7 @@ func (s *IdentityLimitsTestSuite) link(name, address, label string) error {
 		owner = s.bob
 	}
 	msg := &types.MsgLinkIdentity{Owner: owner.String(), Name: name, Tld: "epix", Identity: types.LinkedIdentity{Address: address, Label: label}}
+	types.SignLinkForTest(s.ctx.ChainID(), msg)
 	if err := msg.ValidateBasic(); err != nil {
 		return err
 	}
@@ -84,7 +85,7 @@ func (s *IdentityLimitsTestSuite) remove(owner sdk.AccAddress, name, tld, addres
 	return err
 }
 
-func identityAddr(i int) string { return fmt.Sprintf("epix1identity%03d", i) }
+func identityAddr(i int) string { return types.TestIdentityAddress(fmt.Sprintf("identity%03d", i)) }
 
 // fillToCap links MaxLinkedIdentitiesPerName identities to alice.epix and
 // revokes the first `revoked` of them.
@@ -113,16 +114,16 @@ func (s *IdentityLimitsTestSuite) TestCap_CountsActiveAndRevoked() {
 	s.Require().Equal(32, types.MaxLinkedIdentitiesPerName)
 	s.fillToCap(10)
 
-	err := s.link("alice", "epix1onetoomany", "device")
+	err := s.link("alice", types.TestIdentityAddress("onetoomany"), "device")
 	s.Require().ErrorIs(err, types.ErrTooManyLinkedIdentities)
 	s.Require().ErrorContains(err, "too many linked identities")
 	s.Require().ErrorContains(err, "the maximum is 32")
 	s.Require().ErrorContains(err, "remove a revoked identity first")
-	s.Require().False(s.hasIdentity("epix1onetoomany"))
+	s.Require().False(s.hasIdentity(types.TestIdentityAddress("onetoomany")))
 	s.Require().Equal(32, s.keeper.CountLinkedIdentities(s.ctx, "epix", "alice"))
 
 	// The rejected address was not bound to alice.epix: another name may link it.
-	s.Require().NoError(s.link("bob", "epix1onetoomany", "device"))
+	s.Require().NoError(s.link("bob", types.TestIdentityAddress("onetoomany"), "device"))
 }
 
 func (s *IdentityLimitsTestSuite) TestCap_RelinkOfExistingRecordAllowed() {
@@ -144,7 +145,7 @@ func (s *IdentityLimitsTestSuite) TestCap_RelinkOfExistingRecordAllowed() {
 
 func (s *IdentityLimitsTestSuite) TestCap_RemoveFreesASlot() {
 	s.fillToCap(0)
-	s.Require().ErrorIs(s.link("alice", "epix1new", ""), types.ErrTooManyLinkedIdentities)
+	s.Require().ErrorIs(s.link("alice", types.TestIdentityAddress("new"), ""), types.ErrTooManyLinkedIdentities)
 
 	// Every record is active: unlink one, then remove it.
 	s.Require().ErrorIs(s.remove(s.alice, "alice", "epix", identityAddr(3)), types.ErrIdentityNotRevoked)
@@ -152,7 +153,7 @@ func (s *IdentityLimitsTestSuite) TestCap_RemoveFreesASlot() {
 	s.Require().NoError(s.remove(s.alice, "alice", "epix", identityAddr(3)))
 	s.Require().Equal(31, s.keeper.CountLinkedIdentities(s.ctx, "epix", "alice"))
 
-	s.Require().NoError(s.link("alice", "epix1new", ""))
+	s.Require().NoError(s.link("alice", types.TestIdentityAddress("new"), ""))
 	s.Require().Equal(32, s.keeper.CountLinkedIdentities(s.ctx, "epix", "alice"))
 	requireProvable(s.T(), s.ctx, s.keeper, "alice")
 }
@@ -164,7 +165,7 @@ func (s *IdentityLimitsTestSuite) TestLinkIdentity_SizeLimits() {
 		return &types.MsgLinkIdentity{Owner: s.alice.String(), Name: "alice", Tld: "epix", Identity: types.LinkedIdentity{Address: address, Label: label}}
 	}
 
-	err := msg("epix1x", strings.Repeat("l", types.MaxIdentityLabelLength+1)).ValidateBasic()
+	err := msg(types.TestIdentityAddress("x"), strings.Repeat("l", types.MaxIdentityLabelLength+1)).ValidateBasic()
 	s.Require().ErrorIs(err, types.ErrInvalidIdentity)
 	s.Require().ErrorContains(err, "identity label is too long")
 
@@ -173,14 +174,17 @@ func (s *IdentityLimitsTestSuite) TestLinkIdentity_SizeLimits() {
 	s.Require().ErrorContains(err, "identity address is too long")
 
 	// Limits are in bytes: 22 three-byte runes is 66 bytes.
-	err = msg("epix1x", strings.Repeat("€", 22)).ValidateBasic()
+	err = msg(types.TestIdentityAddress("x"), strings.Repeat("€", 22)).ValidateBasic()
 	s.Require().ErrorContains(err, "identity label is too long")
 
 	err = msg("", "label").ValidateBasic()
 	s.Require().ErrorIs(err, types.ErrInvalidIdentity)
 
-	// At the limits it is accepted.
-	s.Require().NoError(s.link("alice", strings.Repeat("a", types.MaxIdentityAddressLength), strings.Repeat("l", types.MaxIdentityLabelLength)))
+	// At the limits it is accepted. A linked address is always a 43 character
+	// identity address now (it must sign the link), so the address limit is
+	// checked on the fields alone.
+	s.Require().NoError(types.ValidateLinkedIdentityFields(strings.Repeat("a", types.MaxIdentityAddressLength), "label"))
+	s.Require().NoError(s.link("alice", types.TestIdentityAddress("x"), strings.Repeat("l", types.MaxIdentityLabelLength)))
 	s.Require().Equal(64, types.MaxIdentityLabelLength)
 	s.Require().Equal(128, types.MaxIdentityAddressLength)
 }
@@ -188,42 +192,42 @@ func (s *IdentityLimitsTestSuite) TestLinkIdentity_SizeLimits() {
 // --- Remove -----------------------------------------------------------------
 
 func (s *IdentityLimitsTestSuite) TestRemove_OnlyRevokedRecords() {
-	s.Require().NoError(s.link("alice", "epix1phone", "phone"))
+	s.Require().NoError(s.link("alice", types.TestIdentityAddress("phone"), "phone"))
 
-	err := s.remove(s.alice, "alice", "epix", "epix1missing")
+	err := s.remove(s.alice, "alice", "epix", types.TestIdentityAddress("missing"))
 	s.Require().ErrorIs(err, types.ErrIdentityNotFound)
 
-	err = s.remove(s.alice, "alice", "epix", "epix1phone")
+	err = s.remove(s.alice, "alice", "epix", types.TestIdentityAddress("phone"))
 	s.Require().ErrorIs(err, types.ErrIdentityNotRevoked)
 	s.Require().ErrorContains(err, "identity is not revoked")
-	s.Require().True(s.hasIdentity("epix1phone"))
+	s.Require().True(s.hasIdentity(types.TestIdentityAddress("phone")))
 
 	// An empty address is not refused as such: there is just no such record.
 	err = s.remove(s.alice, "alice", "epix", "")
 	s.Require().ErrorIs(err, types.ErrIdentityNotFound)
 
-	err = s.remove(s.alice, "nobody", "epix", "epix1phone")
+	err = s.remove(s.alice, "nobody", "epix", types.TestIdentityAddress("phone"))
 	s.Require().ErrorIs(err, types.ErrNameNotFound)
 }
 
 func (s *IdentityLimitsTestSuite) TestRemove_OwnerOnly() {
-	s.Require().NoError(s.link("alice", "epix1phone", "phone"))
-	s.unlink("epix1phone")
+	s.Require().NoError(s.link("alice", types.TestIdentityAddress("phone"), "phone"))
+	s.unlink(types.TestIdentityAddress("phone"))
 
-	err := s.remove(s.bob, "alice", "epix", "epix1phone")
+	err := s.remove(s.bob, "alice", "epix", types.TestIdentityAddress("phone"))
 	s.Require().ErrorIs(err, types.ErrNotOwner)
-	s.Require().True(s.hasIdentity("epix1phone"))
+	s.Require().True(s.hasIdentity(types.TestIdentityAddress("phone")))
 }
 
 func (s *IdentityLimitsTestSuite) TestRemove_DeletesRecordAndKeepsTombstone() {
-	s.Require().NoError(s.link("alice", "epix1phone", "phone"))
-	s.Require().NoError(s.link("alice", "epix1laptop", "laptop"))
+	s.Require().NoError(s.link("alice", types.TestIdentityAddress("phone"), "phone"))
+	s.Require().NoError(s.link("alice", types.TestIdentityAddress("laptop"), "laptop"))
 	s.ctx = s.ctx.WithBlockHeight(110)
-	s.unlink("epix1phone")
+	s.unlink(types.TestIdentityAddress("phone"))
 	rootBefore, _ := s.keeper.GetContentRoot(s.ctx, "epix", "alice")
 
 	s.ctx = s.ctx.WithBlockHeight(120).WithEventManager(sdk.NewEventManager())
-	s.Require().NoError(s.remove(s.alice, "Alice", "EPIX", "epix1phone"))
+	s.Require().NoError(s.remove(s.alice, "Alice", "EPIX", types.TestIdentityAddress("phone")))
 
 	// The Cosmos event.
 	var removed bool
@@ -233,25 +237,25 @@ func (s *IdentityLimitsTestSuite) TestRemove_DeletesRecordAndKeepsTombstone() {
 			name, _ := ev.GetAttribute("name")
 			addr, _ := ev.GetAttribute("address")
 			s.Require().Equal("alice.epix", name.Value)
-			s.Require().Equal("epix1phone", addr.Value)
+			s.Require().Equal(types.TestIdentityAddress("phone"), addr.Value)
 		}
 	}
 	s.Require().True(removed, "xid_identity_removed event")
 
 	// Gone from the per-name list and from the proven leaf.
-	s.Require().False(s.hasIdentity("epix1phone"))
-	s.Require().True(s.hasIdentity("epix1laptop"))
-	_, found := s.keeper.GetLinkedIdentityEntry(s.ctx, "epix", "alice", "epix1phone")
+	s.Require().False(s.hasIdentity(types.TestIdentityAddress("phone")))
+	s.Require().True(s.hasIdentity(types.TestIdentityAddress("laptop")))
+	_, found := s.keeper.GetLinkedIdentityEntry(s.ctx, "epix", "alice", types.TestIdentityAddress("phone"))
 	s.Require().False(found)
 
 	res, err := s.keeper.ResolveWithProof(s.ctx, &types.QueryResolveWithProofRequest{Name: "alice", Tld: "epix"})
 	s.Require().NoError(err)
 	pre, err := hex.DecodeString(res.LeafPreimage)
 	s.Require().NoError(err)
-	s.Require().NotContains(string(pre), "epix1phone")
-	s.Require().Contains(string(pre), "epix1laptop")
+	s.Require().NotContains(string(pre), types.TestIdentityAddress("phone"))
+	s.Require().Contains(string(pre), types.TestIdentityAddress("laptop"))
 	for _, id := range res.Domain.Identities {
-		s.Require().NotEqual("epix1phone", id.Address)
+		s.Require().NotEqual(types.TestIdentityAddress("phone"), id.Address)
 	}
 	requireProvable(s.T(), s.ctx, s.keeper, "alice")
 	requireProvable(s.T(), s.ctx, s.keeper, "bob")
@@ -261,41 +265,41 @@ func (s *IdentityLimitsTestSuite) TestRemove_DeletesRecordAndKeepsTombstone() {
 	s.Require().Equal(rootBefore, rootAfter)
 
 	// Reverse lookup no longer reports the name.
-	rev, err := s.keeper.ReverseResolveByIdentity(s.ctx, &types.QueryReverseResolveByIdentityRequest{Address: "epix1phone"})
+	rev, err := s.keeper.ReverseResolveByIdentity(s.ctx, &types.QueryReverseResolveByIdentityRequest{Address: types.TestIdentityAddress("phone")})
 	s.Require().NoError(err)
 	s.Require().Nil(rev.NameRecord)
 	s.Require().Nil(rev.Identity)
 
 	// A revoked but not removed identity still resolves as today.
-	s.unlink("epix1laptop")
-	rev, err = s.keeper.ReverseResolveByIdentity(s.ctx, &types.QueryReverseResolveByIdentityRequest{Address: "epix1laptop"})
+	s.unlink(types.TestIdentityAddress("laptop"))
+	rev, err = s.keeper.ReverseResolveByIdentity(s.ctx, &types.QueryReverseResolveByIdentityRequest{Address: types.TestIdentityAddress("laptop")})
 	s.Require().NoError(err)
 	s.Require().NotNil(rev.NameRecord)
 	s.Require().Equal("alice", rev.NameRecord.Name)
 	s.Require().False(rev.Identity.Active)
 
 	// The tombstone keeps the address bound to alice.epix.
-	tld, name, found := s.keeper.GetLinkedIdentityOwner(s.ctx, "epix1phone")
+	tld, name, found := s.keeper.GetLinkedIdentityOwner(s.ctx, types.TestIdentityAddress("phone"))
 	s.Require().True(found)
 	s.Require().Equal("epix", tld)
 	s.Require().Equal("alice", name)
-	err = s.link("bob", "epix1phone", "stolen")
+	err = s.link("bob", types.TestIdentityAddress("phone"), "stolen")
 	s.Require().ErrorIs(err, types.ErrIdentityAlreadyLinked)
 
 	// A second remove finds nothing.
-	s.Require().ErrorIs(s.remove(s.alice, "alice", "epix", "epix1phone"), types.ErrIdentityNotFound)
+	s.Require().ErrorIs(s.remove(s.alice, "alice", "epix", types.TestIdentityAddress("phone")), types.ErrIdentityNotFound)
 }
 
 func (s *IdentityLimitsTestSuite) TestRemove_SameNameRelinkStartsFresh() {
-	s.Require().NoError(s.link("alice", "epix1phone", "phone"))
+	s.Require().NoError(s.link("alice", types.TestIdentityAddress("phone"), "phone"))
 	s.ctx = s.ctx.WithBlockHeight(110)
-	s.unlink("epix1phone")
+	s.unlink(types.TestIdentityAddress("phone"))
 	s.ctx = s.ctx.WithBlockHeight(120)
-	s.Require().NoError(s.remove(s.alice, "alice", "epix", "epix1phone"))
+	s.Require().NoError(s.remove(s.alice, "alice", "epix", types.TestIdentityAddress("phone")))
 
 	s.ctx = s.ctx.WithBlockHeight(130)
-	s.Require().NoError(s.link("alice", "epix1phone", "new phone"))
-	id, found := s.keeper.GetLinkedIdentityEntry(s.ctx, "epix", "alice", "epix1phone")
+	s.Require().NoError(s.link("alice", types.TestIdentityAddress("phone"), "new phone"))
+	id, found := s.keeper.GetLinkedIdentityEntry(s.ctx, "epix", "alice", types.TestIdentityAddress("phone"))
 	s.Require().True(found)
 	s.Require().True(id.Active)
 	s.Require().Equal(uint64(130), id.AddedAt)
@@ -303,7 +307,7 @@ func (s *IdentityLimitsTestSuite) TestRemove_SameNameRelinkStartsFresh() {
 	s.Require().Zero(id.RevokedAtTime)
 	s.Require().Equal("new phone", id.Label)
 
-	rev, err := s.keeper.ReverseResolveByIdentity(s.ctx, &types.QueryReverseResolveByIdentityRequest{Address: "epix1phone"})
+	rev, err := s.keeper.ReverseResolveByIdentity(s.ctx, &types.QueryReverseResolveByIdentityRequest{Address: types.TestIdentityAddress("phone")})
 	s.Require().NoError(err)
 	s.Require().NotNil(rev.NameRecord)
 	s.Require().Equal("alice", rev.NameRecord.Name)
@@ -312,11 +316,11 @@ func (s *IdentityLimitsTestSuite) TestRemove_SameNameRelinkStartsFresh() {
 
 func (s *IdentityLimitsTestSuite) TestRemove_RlnCommitmentIndexClean() {
 	commitment := strings.Repeat("0", 63) + "9"
-	msg := &types.MsgLinkIdentity{Owner: s.alice.String(), Name: "alice", Tld: "epix", Identity: types.LinkedIdentity{Address: "epix1rln", RlnCommitment: commitment}}
-	_, err := s.keeper.LinkIdentity(s.ctx, msg)
+	msg := &types.MsgLinkIdentity{Owner: s.alice.String(), Name: "alice", Tld: "epix", Identity: types.LinkedIdentity{Address: types.TestIdentityAddress("rln"), RlnCommitment: commitment}}
+	_, err := s.keeper.LinkIdentity(s.ctx, types.SignLinkForTest(s.ctx.ChainID(), msg))
 	s.Require().NoError(err)
-	s.unlink("epix1rln")
-	s.Require().NoError(s.remove(s.alice, "alice", "epix", "epix1rln"))
+	s.unlink(types.TestIdentityAddress("rln"))
+	s.Require().NoError(s.remove(s.alice, "alice", "epix", types.TestIdentityAddress("rln")))
 	roster, err := s.keeper.RlnRoster(s.ctx, &types.QueryRlnRosterRequest{})
 	s.Require().NoError(err)
 	s.Require().Empty(roster.Entries)
@@ -324,16 +328,16 @@ func (s *IdentityLimitsTestSuite) TestRemove_RlnCommitmentIndexClean() {
 	// A revoked record that still carries a commitment (not reachable through
 	// the Msg handlers) has its index entry released on removal.
 	store := s.ctx.KVStore(s.key)
-	stale := types.LinkedIdentity{Address: "epix1stale", Active: false, RevokedAt: 1, RlnCommitment: commitment}
+	stale := types.LinkedIdentity{Address: types.TestIdentityAddress("stale"), Active: false, RevokedAt: 1, RlnCommitment: commitment}
 	bz, err := json.Marshal(stale)
 	s.Require().NoError(err)
-	store.Set(types.LinkedIdentityKey("epix", "alice", "epix1stale"), bz)
-	store.Set(types.RlnCommitmentKey(commitment), []byte(`{"tld":"epix","name":"alice","address":"epix1stale"}`))
+	store.Set(types.LinkedIdentityKey("epix", "alice", types.TestIdentityAddress("stale")), bz)
+	store.Set(types.RlnCommitmentKey(commitment), []byte(fmt.Sprintf(`{"tld":"epix","name":"alice","address":%q}`, types.TestIdentityAddress("stale"))))
 	roster, err = s.keeper.RlnRoster(s.ctx, &types.QueryRlnRosterRequest{})
 	s.Require().NoError(err)
 	s.Require().Len(roster.Entries, 1)
 
-	s.Require().NoError(s.remove(s.alice, "alice", "epix", "epix1stale"))
+	s.Require().NoError(s.remove(s.alice, "alice", "epix", types.TestIdentityAddress("stale")))
 	roster, err = s.keeper.RlnRoster(s.ctx, &types.QueryRlnRosterRequest{})
 	s.Require().NoError(err)
 	s.Require().Empty(roster.Entries)
@@ -341,16 +345,16 @@ func (s *IdentityLimitsTestSuite) TestRemove_RlnCommitmentIndexClean() {
 }
 
 func (s *IdentityLimitsTestSuite) TestRemove_KeeperDirect() {
-	err := s.keeper.RemoveLinkedIdentityEntry(s.ctx, "epix", "alice", "epix1none")
+	err := s.keeper.RemoveLinkedIdentityEntry(s.ctx, "epix", "alice", types.TestIdentityAddress("none"))
 	s.Require().ErrorIs(err, types.ErrIdentityNotFound)
 
-	s.Require().NoError(s.link("alice", "epix1phone", "phone"))
-	err = s.keeper.RemoveLinkedIdentityEntry(s.ctx, "epix", "alice", "epix1phone")
+	s.Require().NoError(s.link("alice", types.TestIdentityAddress("phone"), "phone"))
+	err = s.keeper.RemoveLinkedIdentityEntry(s.ctx, "epix", "alice", types.TestIdentityAddress("phone"))
 	s.Require().ErrorIs(err, types.ErrIdentityNotRevoked)
 
-	s.unlink("epix1phone")
+	s.unlink(types.TestIdentityAddress("phone"))
 	digestBefore, _ := s.keeper.GetStateDigest(s.ctx)
-	s.Require().NoError(s.keeper.RemoveLinkedIdentityEntry(s.ctx, "epix", "alice", "epix1phone"))
+	s.Require().NoError(s.keeper.RemoveLinkedIdentityEntry(s.ctx, "epix", "alice", types.TestIdentityAddress("phone")))
 	digestAfter, _ := s.keeper.GetStateDigest(s.ctx)
 	s.Require().NotEqual(digestBefore.Digest, digestAfter.Digest, "the leaf and digest must change")
 	requireProvable(s.T(), s.ctx, s.keeper, "alice")

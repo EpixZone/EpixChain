@@ -55,18 +55,18 @@ func TestGenesisValidate_RefusesStateTheChainCannotUse(t *testing.T) {
 			types.DNSRecord{RecordType: 1, Value: "1.1.1.1"}, types.DNSRecord{RecordType: 1, Value: "2.2.2.2"},
 		)}, "duplicate DNS record type"},
 		"identity address on two names": {[]types.NameEntry{
-			withIdentities("alice", genAlice.String(), types.LinkedIdentity{Address: "epix1same"}),
-			withIdentities("bob", genBob.String(), types.LinkedIdentity{Address: "epix1same"}),
+			withIdentities("alice", genAlice.String(), types.LinkedIdentity{Address: types.TestIdentityAddress("same")}),
+			withIdentities("bob", genBob.String(), types.LinkedIdentity{Address: types.TestIdentityAddress("same")}),
 		}, "already linked to alice.epix"},
 		"identity address twice on one name": {[]types.NameEntry{
-			withIdentities("alice", genAlice.String(), types.LinkedIdentity{Address: "epix1same"}, types.LinkedIdentity{Address: "epix1same"}),
+			withIdentities("alice", genAlice.String(), types.LinkedIdentity{Address: types.TestIdentityAddress("same")}, types.LinkedIdentity{Address: types.TestIdentityAddress("same")}),
 		}, "already linked to alice.epix"},
 		"malformed RLN commitment": {[]types.NameEntry{
-			withIdentities("alice", genAlice.String(), types.LinkedIdentity{Address: "epix1dev", RlnCommitment: "zz"}),
+			withIdentities("alice", genAlice.String(), types.LinkedIdentity{Address: types.TestIdentityAddress("dev"), RlnCommitment: "zz"}),
 		}, "64 hex characters"},
 		"RLN commitment on two identities": {[]types.NameEntry{
-			withIdentities("alice", genAlice.String(), types.LinkedIdentity{Address: "epix1dev1", RlnCommitment: commitment}),
-			withIdentities("bob", genBob.String(), types.LinkedIdentity{Address: "epix1dev2", RlnCommitment: commitment}),
+			withIdentities("alice", genAlice.String(), types.LinkedIdentity{Address: types.TestIdentityAddress("dev1"), RlnCommitment: commitment}),
+			withIdentities("bob", genBob.String(), types.LinkedIdentity{Address: types.TestIdentityAddress("dev2"), RlnCommitment: commitment}),
 		}, "already held by"},
 	}
 	for label, tc := range cases {
@@ -117,18 +117,18 @@ func TestGenesisValidate_AcceptsAChainsOwnExport(t *testing.T) {
 	ctx, k := newGenesisKeeper(t, 100)
 	k.SetTLDConfig(ctx, genesisTLD())
 	for _, n := range []string{"alice", "second"} {
-		_, err := k.RegisterName(ctx, &types.MsgRegisterName{Owner: genAlice.String(), Name: n, Tld: "epix"})
+		_, err := k.RegisterName(ctx, k.CommitForTest(ctx, &types.MsgRegisterName{Owner: genAlice.String(), Name: n, Tld: "epix"}))
 		require.NoError(t, err)
 	}
 	commitment := strings.Repeat("0", 63) + "1"
 	for _, id := range []types.LinkedIdentity{
-		{Address: "epix1active", Label: "device", RlnCommitment: commitment},
-		{Address: "epix1revoked", Label: "device"},
+		{Address: types.TestIdentityAddress("active"), Label: "device", RlnCommitment: commitment},
+		{Address: types.TestIdentityAddress("revoked"), Label: "device"},
 	} {
-		_, err := k.LinkIdentity(ctx, &types.MsgLinkIdentity{Owner: genAlice.String(), Name: "alice", Tld: "epix", Identity: id})
+		_, err := k.LinkIdentity(ctx, types.SignLinkForTest(ctx.ChainID(), &types.MsgLinkIdentity{Owner: genAlice.String(), Name: "alice", Tld: "epix", Identity: id}))
 		require.NoError(t, err)
 	}
-	_, err := k.UnlinkIdentity(ctx, &types.MsgUnlinkIdentity{Owner: genAlice.String(), Name: "alice", Tld: "epix", Address: "epix1revoked"})
+	_, err := k.UnlinkIdentity(ctx, &types.MsgUnlinkIdentity{Owner: genAlice.String(), Name: "alice", Tld: "epix", Address: types.TestIdentityAddress("revoked")})
 	require.NoError(t, err)
 
 	// Records as an earlier binary could write them.

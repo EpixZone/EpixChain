@@ -60,6 +60,12 @@ const (
 	// -> the identity (tld, name, address) that holds it. One identity per
 	// commitment; iterating it in key order lists the roster.
 	prefixRlnCommitment
+	// prefixNameCommit stores name registration commitments:
+	// [prefix][owner (20 bytes)][commitment (32 bytes)] -> commit height.
+	prefixNameCommit
+	// prefixNameCommitByHeight indexes the same commitments by height for
+	// pruning: [prefix][height (8 bytes)][owner (20 bytes)][commitment].
+	prefixNameCommitByHeight
 )
 
 // KVStore key prefixes
@@ -377,4 +383,29 @@ func padOrTruncate(b []byte, length int) []byte { //nolint:unparam // generic he
 	result := make([]byte, length)
 	copy(result[length-len(b):], b)
 	return result
+}
+
+// NameCommitKey returns the store key of a name registration commitment:
+// [prefix][owner][commitment].
+func NameCommitKey(owner, commitment []byte) []byte {
+	key := make([]byte, 0, 1+len(owner)+len(commitment))
+	key = append(key, prefixNameCommit)
+	key = append(key, owner...)
+	return append(key, commitment...)
+}
+
+// NameCommitByHeightPrefix is the prefix of the height index of name
+// registration commitments.
+func NameCommitByHeightPrefix() []byte {
+	return []byte{prefixNameCommitByHeight}
+}
+
+// NameCommitByHeightKey returns the height index key of a name registration
+// commitment: [prefix][height][owner][commitment].
+func NameCommitByHeightKey(height uint64, owner, commitment []byte) []byte {
+	key := make([]byte, 0, 9+len(owner)+len(commitment))
+	key = append(key, prefixNameCommitByHeight)
+	key = binary.BigEndian.AppendUint64(key, height)
+	key = append(key, owner...)
+	return append(key, commitment...)
 }

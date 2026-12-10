@@ -23,13 +23,13 @@ func TestLinkIdentity_RefusesInvalidUTF8(t *testing.T) {
 
 	for name, identity := range map[string]types.LinkedIdentity{
 		"alice": {Address: "epix1x\xff", Label: "device"},
-		"bobby": {Address: "epix1ok", Label: "dev\xfeice"},
+		"bobby": {Address: types.TestIdentityAddress("ok"), Label: "dev\xfeice"},
 	} {
 		msg := &types.MsgLinkIdentity{Owner: owner.String(), Name: name, Tld: "epix", Identity: identity}
 		require.ErrorIs(t, msg.ValidateBasic(), types.ErrInvalidIdentity)
 
 		// The keeper refuses it too, for callers that skip ValidateBasic.
-		_, err := k.LinkIdentity(ctx, msg)
+		_, err := k.LinkIdentity(ctx, types.SignLinkForTest(ctx.ChainID(), msg))
 		require.ErrorIs(t, err, types.ErrInvalidIdentity)
 		require.Empty(t, k.GetAllLinkedIdentities(ctx, "epix", name))
 	}
@@ -39,12 +39,13 @@ func TestLinkIdentity_RefusesInvalidUTF8(t *testing.T) {
 	// Multi-byte UTF-8 is still fine.
 	msg := &types.MsgLinkIdentity{
 		Owner: owner.String(), Name: "alice", Tld: "epix",
-		Identity: types.LinkedIdentity{Address: "epix1ok", Label: "téléphone 📱"},
+		Identity: types.LinkedIdentity{Address: types.TestIdentityAddress("ok"), Label: "téléphone 📱"},
 	}
+	types.SignLinkForTest(ctx.ChainID(), msg)
 	require.NoError(t, msg.ValidateBasic())
 	_, err := k.LinkIdentity(ctx, msg)
 	require.NoError(t, err)
-	stored, found := k.GetLinkedIdentityEntry(ctx, "epix", "alice", "epix1ok")
+	stored, found := k.GetLinkedIdentityEntry(ctx, "epix", "alice", types.TestIdentityAddress("ok"))
 	require.True(t, found)
 	require.Equal(t, "téléphone 📱", stored.Label)
 }

@@ -34,14 +34,14 @@ func (s *MsgServerTestSuite) TestPrimaryNameEvents_OnRegisterAndTransfer() {
 
 	// bob's first name becomes his primary name
 	events := s.eventsOf("xid_primary_name_set", func() {
-		_, err := s.keeper.RegisterName(s.ctx, &types.MsgRegisterName{Owner: s.bob.String(), Name: "bob", Tld: "epix"})
+		_, err := s.keeper.RegisterName(s.ctx, s.keeper.CommitForTest(s.ctx, &types.MsgRegisterName{Owner: s.bob.String(), Name: "bob", Tld: "epix"}))
 		s.Require().NoError(err)
 	})
 	s.Require().Equal([]map[string]string{primary(s.bob, "bob", "epix")}, events)
 
 	// a second name does not change it
 	events = s.eventsOf("xid_primary_name_set", func() {
-		_, err := s.keeper.RegisterName(s.ctx, &types.MsgRegisterName{Owner: s.bob.String(), Name: "bob2", Tld: "epix"})
+		_, err := s.keeper.RegisterName(s.ctx, s.keeper.CommitForTest(s.ctx, &types.MsgRegisterName{Owner: s.bob.String(), Name: "bob2", Tld: "epix"}))
 		s.Require().NoError(err)
 	})
 	s.Require().Empty(events)

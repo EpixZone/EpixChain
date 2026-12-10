@@ -10,6 +10,7 @@ import (
 	"github.com/cosmos/evm/x/xid/types"
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
+	"github.com/cosmos/cosmos-sdk/types/query"
 )
 
 // Resolve handles the resolve(name, tld) view function.
@@ -387,3 +388,162 @@ func (p Precompile) ReverseResolveByIdentity(
 
 // ensure big.Int is used
 var _ = (*big.Int)(nil)
+
+// maxNamesByOwnerPage is the most names getNamesByOwner returns in one call.
+const maxNamesByOwnerPage = 100
+
+// GetNameCommit handles the getNameCommit(owner, commitment) view function.
+// It returns the height at which owner stored commitment, the first height
+// register can reveal it at, and the last one. All three are zero when
+// there is no such commitment (or it was used or pruned).
+func (p Precompile) GetNameCommit(
+	ctx sdk.Context,
+	method *abi.Method,
+	args []interface{},
+) ([]byte, error) {
+	if len(args) != 2 {
+		return nil, fmt.Errorf("expected 2 arguments, got %d", len(args))
+	}
+	owner, ok := args[0].(common.Address)
+	if !ok {
+		return nil, fmt.Errorf("invalid argument type for owner: %T", args[0])
+	}
+	commitment, ok := args[1].([32]byte)
+	if !ok {
+		return nil, fmt.Errorf("invalid argument type for commitment: %T", args[1])
+	}
+
+	committedAt, found := p.xidKeeper.GetNameCommit(ctx, sdk.AccAddress(owner.Bytes()), commitment[:])
+	if !found {
+		return method.Outputs.Pack(uint64(0), uint64(0), uint64(0))
+	}
+	return method.Outputs.Pack(
+		committedAt,
+		committedAt+types.NameCommitMinAgeBlocks,
+		committedAt+types.NameCommitMaxAgeBlocks,
+	)
+}
+
+// GetNamesByOwner handles the getNamesByOwner(owner, offset, limit) view
+// function. It returns up to limit names (at most 100) of owner, skipping
+// the first offset, in store order. Fewer than limit means the end.
+func (p Precompile) GetNamesByOwner(
+	ctx sdk.Context,
+	method *abi.Method,
+	args []interface{},
+) ([]byte, error) {
+	if len(args) != 3 {
+		return nil, fmt.Errorf("expected 3 arguments, got %d", len(args))
+	}
+	owner, ok := args[0].(common.Address)
+	if !ok {
+		return nil, fmt.Errorf("invalid argument type for owner: %T", args[0])
+	}
+	offset, ok := args[1].(uint64)
+	if !ok {
+		return nil, fmt.Errorf("invalid argument type for offset: %T", args[1])
+	}
+	limit, ok := args[2].(uint64)
+	if !ok {
+		return nil, fmt.Errorf("invalid argument type for limit: %T", args[2])
+	}
+	if limit == 0 || limit > maxNamesByOwnerPage {
+		limit = maxNamesByOwnerPage
+	}
+
+	records, _, err := p.xidKeeper.GetNamesByOwnerPaginated(
+		ctx, sdk.AccAddress(owner.Bytes()), &query.PageRequest{Offset: offset, Limit: limit},
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	names := make([]string, len(records))
+	tlds := make([]string, len(records))
+	for i, record := range records {
+		names[i] = record.Name
+		tlds[i] = record.Tld
+	}
+	return method.Outputs.Pack(names, tlds)
+}
+
+// GetTLD handles the getTLD(tld) view function. It returns whether the TLD
+// exists, whether it accepts registrations, and its price tiers: a name of
+// up to maxLengths[i] characters costs prices[i] of the fee denom.
+func (p Precompile) GetTLD(
+	ctx sdk.Context,
+	method *abi.Method,
+	args []interface{},
+) ([]byte, error) {
+	if len(args) != 1 {
+		return nil, fmt.Errorf("expected 1 argument, got %d", len(args))
+	}
+	tld, ok := args[0].(string)
+	if !ok {
+		return nil, fmt.Errorf("invalid argument type for tld: %T", args[0])
+	}
+
+	config, found := p.xidKeeper.GetTLDConfig(ctx, types.NormalizeTLD(tld))
+	if !found {
+		return method.Outputs.Pack(false, false, []uint32{}, []*big.Int{})
+	}
+
+	maxLengths := make([]uint32, len(config.PriceTiers))
+	prices := make([]*big.Int, len(config.PriceTiers))
+	for i, tier := range config.PriceTiers {
+		maxLengths[i] = tier.MaxLength
+		prices[i] = tier.Price.BigInt()
+	}
+	return method.Outputs.Pack(true, config.Enabled, maxLengths, prices)
+}
+
+// GetParams handles the getParams() view function.
+func (p Precompile) GetParams(
+	ctx sdk.Context,
+	method *abi.Method,
+	args []interface{},
+) ([]byte, error) {
+	if len(args) != 0 {
+		return nil, fmt.Errorf("expected 0 arguments, got %d", len(args))
+	}
+	params := p.xidKeeper.GetParams(ctx)
+	return method.Outputs.Pack(params.FeeDenom, params.MinNameLength, params.MaxNameLength)
+}
+
+// GetDNSRecords handles the getDNSRecords(name, tld) view function. It
+// returns every DNS record of the name, in record type order.
+func (p Precompile) GetDNSRecords(
+	ctx sdk.Context,
+	method *abi.Method,
+	args []interface{},
+) ([]byte, error) {
+	if len(args) != 2 {
+		return nil, fmt.Errorf("expected 2 arguments, got %d", len(args))
+	}
+	name, ok := args[0].(string)
+	if !ok {
+		return nil, fmt.Errorf("invalid argument type for name: %T", args[0])
+	}
+	tld, ok := args[1].(string)
+	if !ok {
+		return nil, fmt.Errorf("invalid argument type for tld: %T", args[1])
+	}
+
+	name, tld = types.NormalizeName(name), types.NormalizeTLD(tld)
+	records := p.xidKeeper.GetAllDNSRecords(ctx, tld, name)
+
+	recordTypes := make([]uint16, 0, len(records))
+	values := make([]string, 0, len(records))
+	ttls := make([]uint32, 0, len(records))
+	for _, record := range records {
+		// Record types are 16-bit (MsgSetDNSRecord checks it); skip
+		// anything else rather than truncate it.
+		if record.RecordType > 0xffff {
+			continue
+		}
+		recordTypes = append(recordTypes, uint16(record.RecordType))
+		values = append(values, record.Value)
+		ttls = append(ttls, record.Ttl)
+	}
+	return method.Outputs.Pack(recordTypes, values, ttls)
+}

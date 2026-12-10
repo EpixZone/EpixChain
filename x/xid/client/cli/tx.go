@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"encoding/base64"
+	"encoding/hex"
 	"fmt"
 
 	"github.com/spf13/cobra"
@@ -23,6 +25,7 @@ func NewTxCmd() *cobra.Command {
 	}
 
 	txCmd.AddCommand(
+		NewCommitNameCmd(),
 		NewRegisterNameCmd(),
 		NewTransferNameCmd(),
 		NewUpdateProfileCmd(),
@@ -41,6 +44,10 @@ func NewTxCmd() *cobra.Command {
 // commitment.
 const FlagRlnCommitment = "rln-commitment"
 
+// FlagIdentitySignature is the link-identity flag that carries the identity's
+// signature over the link statement.
+const FlagIdentitySignature = "identity-signature"
+
 // NewLinkIdentityCmd returns the command for linking (authorizing) an identity
 // address to a name — e.g. a device/linked-identity for channel delivery.
 func NewLinkIdentityCmd() *cobra.Command {
@@ -54,7 +61,19 @@ A link replaces the whole identity record. Linking an address that is already
 linked without --rln-commitment clears the RLN commitment it holds, which
 takes the identity out of the RLN roster, and another identity can then take
 that commitment. Pass --rln-commitment again to keep it, or use
-set-rln-commitment to change only the commitment.`,
+set-rln-commitment to change only the commitment.
+
+--identity-signature is required, except to re-link an identity that is
+active on the name (to change its label or RLN commitment): the identity's
+key must sign the link statement below, in the Bitcoin signed message format
+EpixNet uses, and the base64 signature it returns goes in the flag. Name and TLD are in lowercase,
+owner is the --from account address:
+
+  EpixChain xID identity link
+  chain: <chain-id>
+  name: <name>.<tld>
+  owner: <owner address>
+  identity: <identity address>`,
 		Args: cobra.RangeArgs(3, 4),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			clientCtx, err := client.GetClientTxContext(cmd)
@@ -70,16 +89,25 @@ set-rln-commitment to change only the commitment.`,
 			if err != nil {
 				return err
 			}
+			sigB64, err := cmd.Flags().GetString(FlagIdentitySignature)
+			if err != nil {
+				return err
+			}
+			signature, err := base64.StdEncoding.DecodeString(sigB64)
+			if err != nil {
+				return fmt.Errorf("--%s must be base64: %w", FlagIdentitySignature, err)
+			}
 
 			msg := &types.MsgLinkIdentity{
 				Owner: clientCtx.GetFromAddress().String(),
-				Name:  args[0],
-				Tld:   args[1],
+				Name:  types.NormalizeName(args[0]),
+				Tld:   types.NormalizeTLD(args[1]),
 				Identity: types.LinkedIdentity{
 					Address:       args[2],
 					Label:         label,
 					RlnCommitment: rlnCommitment,
 				},
+				IdentitySignature: signature,
 			}
 
 			if err := msg.ValidateBasic(); err != nil {
@@ -91,6 +119,7 @@ set-rln-commitment to change only the commitment.`,
 	}
 
 	cmd.Flags().String(FlagRlnCommitment, "", "RLN commitment of the identity: 64 lowercase hex characters. Without it a re-link clears the commitment the identity holds")
+	cmd.Flags().String(FlagIdentitySignature, "", "Base64 signature of the link statement by the identity's key (required unless the identity is active on the name)")
 	flags.AddTxFlagsToCmd(cmd)
 	return cmd
 }
@@ -237,22 +266,86 @@ func NewSetPrimaryNameCmd() *cobra.Command {
 	return cmd
 }
 
-// NewRegisterNameCmd returns the command for registering a name
-func NewRegisterNameCmd() *cobra.Command {
+// parseNameCommitSecret decodes the 32-byte secret of a name commitment from
+// 64 hex characters.
+func parseNameCommitSecret(arg string) ([]byte, error) {
+	secret, err := hex.DecodeString(arg)
+	if err != nil || len(secret) != types.NameCommitLength {
+		return nil, fmt.Errorf("secret must be %d hex characters (for example from: openssl rand -hex 32)", 2*types.NameCommitLength)
+	}
+	return secret, nil
+}
+
+// NewCommitNameCmd returns the command for committing to a name registration
+func NewCommitNameCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "register [name] [tld]",
-		Short: "Register a name under a TLD (e.g., register alice epix)",
-		Args:  cobra.ExactArgs(2),
+		Use:   "commit-name [name] [tld] [secret]",
+		Short: "Commit to registering a name, the first of the two registration steps",
+		Long: `Commit to registering a name without revealing it. The secret is 32 random
+bytes as 64 hex characters (for example from: openssl rand -hex 32); keep it.
+From the next block on, and for 14400 blocks, register the name with the
+same secret from the same account:
+
+  epixd tx xid commit-name alice epix <secret> --from me
+  epixd tx xid register alice epix <secret> --from me`,
+		Args: cobra.ExactArgs(3),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			clientCtx, err := client.GetClientTxContext(cmd)
 			if err != nil {
 				return err
 			}
+			secret, err := parseNameCommitSecret(args[2])
+			if err != nil {
+				return err
+			}
+
+			owner := clientCtx.GetFromAddress()
+			name, tld := types.NormalizeName(args[0]), types.NormalizeTLD(args[1])
+			if err := types.ValidateName(name); err != nil {
+				return err
+			}
+			if err := types.ValidateTLD(tld); err != nil {
+				return err
+			}
+
+			msg := &types.MsgCommitName{
+				Owner:      owner.String(),
+				Commitment: types.ComputeNameCommitment(name, tld, owner.Bytes(), secret),
+			}
+
+			if err := msg.ValidateBasic(); err != nil {
+				return err
+			}
+
+			return tx.GenerateOrBroadcastTxCLI(clientCtx, cmd.Flags(), msg)
+		},
+	}
+
+	flags.AddTxFlagsToCmd(cmd)
+	return cmd
+}
+
+// NewRegisterNameCmd returns the command for registering a name
+func NewRegisterNameCmd() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "register [name] [tld] [secret]",
+		Short: "Register a name under a TLD, revealing the secret of an earlier commit-name",
+		Args:  cobra.ExactArgs(3),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			clientCtx, err := client.GetClientTxContext(cmd)
+			if err != nil {
+				return err
+			}
+			secret, err := parseNameCommitSecret(args[2])
+			if err != nil {
+				return err
+			}
 
 			msg := &types.MsgRegisterName{
-				Owner: clientCtx.GetFromAddress().String(),
-				Name:  args[0],
-				Tld:   args[1],
+				Owner:  clientCtx.GetFromAddress().String(),
+				Name:   types.NormalizeName(args[0]),
+				Tld:    types.NormalizeTLD(args[1]),
+				Secret: secret,
 			}
 
 			if err := msg.ValidateBasic(); err != nil {

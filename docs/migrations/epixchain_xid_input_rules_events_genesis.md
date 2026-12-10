@@ -3,7 +3,8 @@
 A list of the smaller xID changes in v0.7.6 that a wallet, an indexer, a
 contract or a node operator can notice. The larger ones have their own notes:
 [identity limits, removal and transfers](epixchain_xid_identity_limits.md) and
-[the RLN roster and the v0.7.6 upgrade handler](epixchain_xid_rln_roster_vrf_beacon.md).
+[the RLN roster and the v0.7.6 upgrade handler](epixchain_xid_rln_roster_vrf_beacon.md),
+[registration commitments, identity link proofs and new precompile methods](epixchain_xid_link_proof_name_commit.md).
 
 ## New reject rules
 
