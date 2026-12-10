@@ -1,7 +1,9 @@
 package types_test
 
 import (
+	"bytes"
 	"encoding/base64"
+	"encoding/hex"
 	"math/big"
 	"testing"
 
@@ -113,6 +115,17 @@ func TestComputeNameCommitment_BindsEveryInput(t *testing.T) {
 	} {
 		require.NotEqual(t, base, c)
 	}
+}
+
+// The xID xite (EpixNet-xAuth, tests/registration-cost.test.cjs) computes
+// commitments in the browser and pins the same vector.
+func TestComputeNameCommitment_SharedVector(t *testing.T) {
+	owner := bytes.Repeat([]byte{0x11}, 20)
+	secret := bytes.Repeat([]byte{0x22}, 32)
+	require.Equal(t,
+		"9d2011961c4d9eec71e3b4500fe9dd7169c0685b318b42d333722d699c3f851d",
+		hex.EncodeToString(types.ComputeNameCommitment("alice", "epix", owner, secret)),
+	)
 }
 
 // The same key, statement and signature are asserted on the EpixNet side
