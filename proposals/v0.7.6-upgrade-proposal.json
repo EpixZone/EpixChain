@@ -1,0 +1,18 @@
+{
+  "messages": [
+    {
+      "@type": "/cosmos.upgrade.v1beta1.MsgSoftwareUpgrade",
+      "authority": "epix10d07y265gmmuvt4z0w9aw880jnsr700j0fas3g",
+      "plan": {
+        "name": "v0.7.6",
+        "height": "6979000",
+        "info": "https://github.com/EpixZone/EpixChain/releases/tag/v0.7.6"
+      }
+    }
+  ],
+  "metadata": "EpixChain v0.7.6 Upgrade Proposal",
+  "deposit": "5000000000000000000000aepix",
+  "title": "EpixChain v0.7.6 Upgrade: xID Registration, Identity Links and Fixes",
+  "summary": "What changes:\n- xID name registration takes two transactions: a sealed commitment, then the registration a block later. Nobody can see a name in a pending transaction and register it first.\n- Linking an identity to an xID name needs a signature from that identity's key, so a name owner can only link identities they control.\n- Transferring an xID name revokes its linked identities. The new owner links their own.\n- Linked identities per name are limited to 32, and revoked identities can be removed to free a slot.\n- Validators sign the next validator set in their vote extensions, so EpixNet nodes can follow the validator set without verifying block headers.\n- Fixes in vote extension and block proposal handling, and in the EpixMint, xID and VRF modules, found in a review of those modules.",
+  "expedited": true
+}
