@@ -1,6 +1,7 @@
 package keeper_test
 
 import (
+	xidtestutil "github.com/cosmos/evm/x/xid/testutil"
 	"github.com/cosmos/evm/x/xid/types"
 )
 
@@ -40,12 +41,12 @@ func (s *MsgServerTestSuite) TestDNSEvents_NameTheRecordType() {
 // set, an unlink and a transfer.
 func (s *MsgServerTestSuite) TestRlnCommitmentEvents_FollowEveryChange() {
 	owner := s.alice.String()
-	device := types.TestIdentityAddress("device")
+	device := xidtestutil.TestIdentityAddress("device")
 	c1, c2, c3 := commitment("1"), commitment("2"), commitment("3")
 
 	link := func(address, rln string) (linked, set []map[string]string) {
 		set = s.eventsOf("xid_rln_commitment_set", func() {
-			_, err := s.keeper.LinkIdentity(s.ctx, types.SignLinkForTest(s.ctx.ChainID(), &types.MsgLinkIdentity{
+			_, err := s.keeper.LinkIdentity(s.ctx, xidtestutil.SignLinkForTest(s.ctx.ChainID(), &types.MsgLinkIdentity{
 				Owner: owner, Name: "first", Tld: "epix",
 				Identity: types.LinkedIdentity{Address: address, Label: "label", RlnCommitment: rln},
 			}))
@@ -86,7 +87,7 @@ func (s *MsgServerTestSuite) TestRlnCommitmentEvents_FollowEveryChange() {
 	s.Require().Equal(changed(device, "", c2), set)
 
 	// a link without a commitment is not a commitment change
-	_, set = link(types.TestIdentityAddress("plain"), "")
+	_, set = link(xidtestutil.TestIdentityAddress("plain"), "")
 	s.Require().Empty(set)
 
 	// MsgSetRlnCommitment
@@ -105,7 +106,7 @@ func (s *MsgServerTestSuite) TestRlnCommitmentEvents_FollowEveryChange() {
 
 	// an unlink of an identity without a commitment reports none
 	set = s.eventsOf("xid_rln_commitment_set", func() {
-		_, err := s.keeper.UnlinkIdentity(s.ctx, &types.MsgUnlinkIdentity{Owner: owner, Name: "first", Tld: "epix", Address: types.TestIdentityAddress("plain")})
+		_, err := s.keeper.UnlinkIdentity(s.ctx, &types.MsgUnlinkIdentity{Owner: owner, Name: "first", Tld: "epix", Address: xidtestutil.TestIdentityAddress("plain")})
 		s.Require().NoError(err)
 	})
 	s.Require().Empty(set)

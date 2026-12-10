@@ -10,6 +10,7 @@ import (
 
 	"github.com/cosmos/evm/x/xid"
 	"github.com/cosmos/evm/x/xid/keeper"
+	xidtestutil "github.com/cosmos/evm/x/xid/testutil"
 	"github.com/cosmos/evm/x/xid/types"
 
 	"cosmossdk.io/math"
@@ -72,7 +73,7 @@ func (s *MsgServerTestSuite) SetupTest() {
 	// The first registration initializes the Merkle tree with a full rebuild,
 	// so register a lowercase name first: every later write goes through the
 	// incremental UpdateDomainInTree path that the case bug affected.
-	_, err := s.keeper.RegisterName(s.ctx, s.keeper.CommitForTest(s.ctx, &types.MsgRegisterName{Owner: s.alice.String(), Name: "first", Tld: "epix"}))
+	_, err := s.keeper.RegisterName(s.ctx, xidtestutil.CommitForTest(s.ctx, s.keeper, &types.MsgRegisterName{Owner: s.alice.String(), Name: "first", Tld: "epix"}))
 	s.Require().NoError(err)
 }
 
@@ -90,7 +91,7 @@ func (s *MsgServerTestSuite) requireProvable(name, tld string) *types.QueryResol
 }
 
 func (s *MsgServerTestSuite) TestRegisterName_MixedCaseUpdatesCanonicalLeaf() {
-	_, err := s.keeper.RegisterName(s.ctx, s.keeper.CommitForTest(s.ctx, &types.MsgRegisterName{Owner: s.alice.String(), Name: "Alice", Tld: "EPIX"}))
+	_, err := s.keeper.RegisterName(s.ctx, xidtestutil.CommitForTest(s.ctx, s.keeper, &types.MsgRegisterName{Owner: s.alice.String(), Name: "Alice", Tld: "EPIX"}))
 	s.Require().NoError(err)
 
 	_, found := s.keeper.GetLeafIndex(s.ctx, "epix", "alice")
@@ -104,7 +105,7 @@ func (s *MsgServerTestSuite) TestRegisterName_MixedCaseUpdatesCanonicalLeaf() {
 }
 
 func (s *MsgServerTestSuite) TestTransferName_MixedCaseUpdatesCanonicalLeaf() {
-	_, err := s.keeper.RegisterName(s.ctx, s.keeper.CommitForTest(s.ctx, &types.MsgRegisterName{Owner: s.alice.String(), Name: "alice", Tld: "epix"}))
+	_, err := s.keeper.RegisterName(s.ctx, xidtestutil.CommitForTest(s.ctx, s.keeper, &types.MsgRegisterName{Owner: s.alice.String(), Name: "alice", Tld: "epix"}))
 	s.Require().NoError(err)
 
 	_, err = s.keeper.TransferName(s.ctx, &types.MsgTransferName{Owner: s.alice.String(), NewOwner: s.bob.String(), Name: "Alice", Tld: "EPIX"})
@@ -115,7 +116,7 @@ func (s *MsgServerTestSuite) TestTransferName_MixedCaseUpdatesCanonicalLeaf() {
 }
 
 func (s *MsgServerTestSuite) TestOwnerWrites_AcceptMixedCaseName() {
-	_, err := s.keeper.RegisterName(s.ctx, s.keeper.CommitForTest(s.ctx, &types.MsgRegisterName{Owner: s.alice.String(), Name: "alice", Tld: "epix"}))
+	_, err := s.keeper.RegisterName(s.ctx, xidtestutil.CommitForTest(s.ctx, s.keeper, &types.MsgRegisterName{Owner: s.alice.String(), Name: "alice", Tld: "epix"}))
 	s.Require().NoError(err)
 
 	_, err = s.keeper.UpdateProfile(s.ctx, &types.MsgUpdateProfile{Owner: s.alice.String(), Name: "Alice", Tld: "EPIX", Profile: types.Profile{Bio: "hi"}})
@@ -133,22 +134,22 @@ func (s *MsgServerTestSuite) TestOwnerWrites_AcceptMixedCaseName() {
 	_, err = s.keeper.DeleteDNSRecord(s.ctx, &types.MsgDeleteDNSRecord{Owner: s.alice.String(), Name: "Alice", Tld: "epix", RecordType: types.DNSRecordTypeA})
 	s.Require().NoError(err)
 
-	identity := types.LinkedIdentity{Address: types.TestIdentityAddress("identity"), Label: "l"}
-	_, err = s.keeper.LinkIdentity(s.ctx, types.SignLinkForTest(s.ctx.ChainID(), &types.MsgLinkIdentity{Owner: s.alice.String(), Name: "Alice", Tld: "epix", Identity: identity}))
+	identity := types.LinkedIdentity{Address: xidtestutil.TestIdentityAddress("identity"), Label: "l"}
+	_, err = s.keeper.LinkIdentity(s.ctx, xidtestutil.SignLinkForTest(s.ctx.ChainID(), &types.MsgLinkIdentity{Owner: s.alice.String(), Name: "Alice", Tld: "epix", Identity: identity}))
 	s.Require().NoError(err)
 
-	rln := &types.MsgSetRlnCommitment{Owner: s.alice.String(), Name: "Alice", Tld: "EPIX", Address: types.TestIdentityAddress("identity"), Commitment: commitment("7")}
+	rln := &types.MsgSetRlnCommitment{Owner: s.alice.String(), Name: "Alice", Tld: "EPIX", Address: xidtestutil.TestIdentityAddress("identity"), Commitment: commitment("7")}
 	s.Require().NoError(rln.ValidateBasic())
 	_, err = s.keeper.SetRlnCommitment(s.ctx, rln)
 	s.Require().NoError(err)
-	linked, found := s.keeper.GetLinkedIdentityEntry(s.ctx, "epix", "alice", types.TestIdentityAddress("identity"))
+	linked, found := s.keeper.GetLinkedIdentityEntry(s.ctx, "epix", "alice", xidtestutil.TestIdentityAddress("identity"))
 	s.Require().True(found)
 	s.Require().Equal(commitment("7"), linked.RlnCommitment)
 	_, found = s.keeper.GetLeafIndex(s.ctx, "EPIX", "Alice")
 	s.Require().False(found, "no leaf may be created for the non-canonical spelling")
 	s.requireProvable("alice", "epix")
 
-	_, err = s.keeper.UnlinkIdentity(s.ctx, &types.MsgUnlinkIdentity{Owner: s.alice.String(), Name: "Alice", Tld: "epix", Address: types.TestIdentityAddress("identity")})
+	_, err = s.keeper.UnlinkIdentity(s.ctx, &types.MsgUnlinkIdentity{Owner: s.alice.String(), Name: "Alice", Tld: "epix", Address: xidtestutil.TestIdentityAddress("identity")})
 	s.Require().NoError(err)
 
 	_, err = s.keeper.SetPrimaryName(s.ctx, &types.MsgSetPrimaryName{Owner: s.alice.String(), Name: "Alice", Tld: "EPIX"})
@@ -171,7 +172,7 @@ func (s *MsgServerTestSuite) TestCreateTLD_StoresLowercase() {
 	s.Require().False(s.keeper.HasTLDConfig(s.ctx, "XYZ"))
 
 	// The new TLD is usable for registration, which always lowercases the TLD.
-	_, err = s.keeper.RegisterName(s.ctx, s.keeper.CommitForTest(s.ctx, &types.MsgRegisterName{Owner: s.alice.String(), Name: "alice", Tld: "XYZ"}))
+	_, err = s.keeper.RegisterName(s.ctx, xidtestutil.CommitForTest(s.ctx, s.keeper, &types.MsgRegisterName{Owner: s.alice.String(), Name: "alice", Tld: "XYZ"}))
 	s.Require().NoError(err)
 }
 
@@ -271,7 +272,7 @@ func (s *MsgServerTestSuite) TestUpdateParams_RefusesNameLengthsAboveTheNameLimi
 		s.Require().ErrorContains(err, "max name length")
 		s.Require().Equal(before, s.keeper.GetParams(s.ctx))
 	}
-	_, err := s.keeper.RegisterName(s.ctx, s.keeper.CommitForTest(s.ctx, &types.MsgRegisterName{Owner: s.alice.String(), Name: "second", Tld: "epix"}))
+	_, err := s.keeper.RegisterName(s.ctx, xidtestutil.CommitForTest(s.ctx, s.keeper, &types.MsgRegisterName{Owner: s.alice.String(), Name: "second", Tld: "epix"}))
 	s.Require().NoError(err)
 
 	// The limit itself is accepted.

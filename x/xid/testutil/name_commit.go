@@ -1,21 +1,19 @@
-//go:build test
-
-package keeper
+package testutil
 
 import (
 	"crypto/sha256"
 
+	"github.com/cosmos/evm/x/xid/keeper"
 	"github.com/cosmos/evm/x/xid/types"
 
-	storetypes "github.com/cosmos/cosmos-sdk/store/v2/types"
 	sdk "github.com/cosmos/cosmos-sdk/types"
 )
 
-// CommitForTest stores the commitment msg reveals as if it was sent one block
-// before ctx, fills in msg.Secret and returns msg. An owner that does not
+// CommitForTest stores, through k, the commitment msg reveals as if it was
+// sent one block before ctx, fills in msg.Secret and returns msg. An owner that does not
 // parse gets a secret and no commitment, so the Msg server reports the
 // owner's error. ctx must be at height 1 or more.
-func (k Keeper) CommitForTest(ctx sdk.Context, msg *types.MsgRegisterName) *types.MsgRegisterName {
+func CommitForTest(ctx sdk.Context, k keeper.Keeper, msg *types.MsgRegisterName) *types.MsgRegisterName {
 	name, tld := types.NormalizeName(msg.Name), types.NormalizeTLD(msg.Tld)
 	secret := sha256.Sum256([]byte("xid test secret/" + msg.Owner + "/" + name + "." + tld))
 	msg.Secret = secret[:]
@@ -39,9 +37,4 @@ func (k Keeper) CommitForTest(ctx sdk.Context, msg *types.MsgRegisterName) *type
 		return msg
 	}
 	return msg
-}
-
-// StoreKeyForTest returns the module's store key.
-func (k Keeper) StoreKeyForTest() storetypes.StoreKey {
-	return k.storeKey
 }

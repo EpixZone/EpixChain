@@ -1,6 +1,6 @@
-//go:build test
-
-package types
+// Package testutil holds xID helpers for tests. Only test files import it,
+// so none of it is built into the chain binary.
+package testutil
 
 import (
 	"crypto/ecdsa"
@@ -8,6 +8,8 @@ import (
 	"sync"
 
 	"github.com/ethereum/go-ethereum/crypto"
+
+	"github.com/cosmos/evm/x/xid/types"
 
 	"github.com/cosmos/cosmos-sdk/types/bech32"
 )
@@ -28,7 +30,7 @@ func NewTestIdentity(seed string) TestIdentity {
 	if err != nil {
 		panic(err)
 	}
-	addr, err := bech32.ConvertAndEncode(IdentityAddressHRP, crypto.PubkeyToAddress(key.PublicKey).Bytes())
+	addr, err := bech32.ConvertAndEncode(types.IdentityAddressHRP, crypto.PubkeyToAddress(key.PublicKey).Bytes())
 	if err != nil {
 		panic(err)
 	}
@@ -45,24 +47,24 @@ func TestIdentityAddress(seed string) string {
 // SignLinkForTest fills in msg.IdentitySignature with the link proof of the
 // test identity msg links (made by NewTestIdentity) and returns msg. An
 // address that is not a test identity is left without a signature.
-func SignLinkForTest(chainID string, msg *MsgLinkIdentity) *MsgLinkIdentity {
+func SignLinkForTest(chainID string, msg *types.MsgLinkIdentity) *types.MsgLinkIdentity {
 	v, ok := testIdentities.Load(msg.Identity.Address)
 	if !ok {
 		return msg
 	}
 	id := v.(TestIdentity)
-	msg.IdentitySignature = id.LinkProof(chainID, NormalizeName(msg.Name), NormalizeTLD(msg.Tld), msg.Owner)
+	msg.IdentitySignature = id.LinkProof(chainID, types.NormalizeName(msg.Name), types.NormalizeTLD(msg.Tld), msg.Owner)
 	return msg
 }
 
 // SignMessage signs msg the way EpixNet's epix_crypt::sign does and returns
 // the 65 raw signature bytes (header 27 + recovery id, r, s).
 func (id TestIdentity) SignMessage(msg string) []byte {
-	rsv, err := crypto.Sign(bitcoinMessageDigest(msg), id.Key)
+	rsv, err := crypto.Sign(types.IdentitySignatureDigest(msg), id.Key)
 	if err != nil {
 		panic(err)
 	}
-	sig := make([]byte, IdentitySignatureLength)
+	sig := make([]byte, types.IdentitySignatureLength)
 	sig[0] = 27 + rsv[64]
 	copy(sig[1:], rsv[:64])
 	return sig
@@ -70,5 +72,5 @@ func (id TestIdentity) SignMessage(msg string) []byte {
 
 // LinkProof returns the identity's signature over the link statement.
 func (id TestIdentity) LinkProof(chainID, name, tld, owner string) []byte {
-	return id.SignMessage(IdentityLinkStatement(chainID, name, tld, owner, id.Address))
+	return id.SignMessage(types.IdentityLinkStatement(chainID, name, tld, owner, id.Address))
 }

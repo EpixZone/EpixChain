@@ -10,6 +10,7 @@ import (
 
 	"github.com/cosmos/evm/x/xid"
 	"github.com/cosmos/evm/x/xid/keeper"
+	xidtestutil "github.com/cosmos/evm/x/xid/testutil"
 	"github.com/cosmos/evm/x/xid/types"
 
 	"cosmossdk.io/math"
@@ -84,24 +85,24 @@ func rlnHolders(ctx sdk.Context, k keeper.Keeper) map[string]string {
 func TestGenesis_RoundTripKeepsIdentityRecords(t *testing.T) {
 	ctx, k := newGenesisKeeper(t, 100)
 	k.SetTLDConfig(ctx, genesisTLD())
-	_, err := k.RegisterName(ctx, k.CommitForTest(ctx, &types.MsgRegisterName{Owner: genAlice.String(), Name: "alice", Tld: "epix"}))
+	_, err := k.RegisterName(ctx, xidtestutil.CommitForTest(ctx, k, &types.MsgRegisterName{Owner: genAlice.String(), Name: "alice", Tld: "epix"}))
 	require.NoError(t, err)
 
 	commitment := strings.Repeat("0", 63) + "1"
 	link := func(address, rln string) {
-		_, err := k.LinkIdentity(ctx, types.SignLinkForTest(ctx.ChainID(), &types.MsgLinkIdentity{
+		_, err := k.LinkIdentity(ctx, xidtestutil.SignLinkForTest(ctx.ChainID(), &types.MsgLinkIdentity{
 			Owner: genAlice.String(), Name: "alice", Tld: "epix",
 			Identity: types.LinkedIdentity{Address: address, Label: "device", RlnCommitment: rln},
 		}))
 		require.NoError(t, err)
 	}
-	link(types.TestIdentityAddress("active"), commitment)
-	link(types.TestIdentityAddress("revoked"), "")
+	link(xidtestutil.TestIdentityAddress("active"), commitment)
+	link(xidtestutil.TestIdentityAddress("revoked"), "")
 
 	ctx = ctx.WithBlockHeight(150)
-	_, err = k.UnlinkIdentity(ctx, &types.MsgUnlinkIdentity{Owner: genAlice.String(), Name: "alice", Tld: "epix", Address: types.TestIdentityAddress("revoked")})
+	_, err = k.UnlinkIdentity(ctx, &types.MsgUnlinkIdentity{Owner: genAlice.String(), Name: "alice", Tld: "epix", Address: xidtestutil.TestIdentityAddress("revoked")})
 	require.NoError(t, err)
-	revokedBefore := identityOf(t, ctx, k, types.TestIdentityAddress("revoked"))
+	revokedBefore := identityOf(t, ctx, k, xidtestutil.TestIdentityAddress("revoked"))
 	require.False(t, revokedBefore.Active)
 	require.Equal(t, uint64(150), revokedBefore.RevokedAt)
 
@@ -110,20 +111,20 @@ func TestGenesis_RoundTripKeepsIdentityRecords(t *testing.T) {
 	ctx2, k2 := newGenesisKeeper(t, 500)
 	xid.InitGenesis(ctx2, k2, exported)
 
-	revoked := identityOf(t, ctx2, k2, types.TestIdentityAddress("revoked"))
+	revoked := identityOf(t, ctx2, k2, xidtestutil.TestIdentityAddress("revoked"))
 	require.False(t, revoked.Active, "a revoked identity must stay revoked after import")
 	require.Equal(t, uint64(150), revoked.RevokedAt)
 	require.Equal(t, revokedBefore.RevokedAtTime, revoked.RevokedAtTime)
 	require.Equal(t, uint64(100), revoked.AddedAt)
 
-	active := identityOf(t, ctx2, k2, types.TestIdentityAddress("active"))
+	active := identityOf(t, ctx2, k2, xidtestutil.TestIdentityAddress("active"))
 	require.True(t, active.Active)
 	require.Equal(t, uint64(100), active.AddedAt)
 	require.Equal(t, commitment, active.RlnCommitment)
-	require.Equal(t, map[string]string{commitment: types.TestIdentityAddress("active")}, rlnHolders(ctx2, k2))
+	require.Equal(t, map[string]string{commitment: xidtestutil.TestIdentityAddress("active")}, rlnHolders(ctx2, k2))
 
 	// Both addresses still belong to alice.epix only.
-	for _, address := range []string{types.TestIdentityAddress("active"), types.TestIdentityAddress("revoked")} {
+	for _, address := range []string{xidtestutil.TestIdentityAddress("active"), xidtestutil.TestIdentityAddress("revoked")} {
 		tld, name, found := k2.GetLinkedIdentityOwner(ctx2, address)
 		require.True(t, found)
 		require.Equal(t, "epix", tld)
@@ -147,11 +148,11 @@ func TestGenesis_IdentityWithoutRevocationDataImportsActive(t *testing.T) {
 	gen.Tlds = []types.TLDConfig{genesisTLD()}
 	gen.Names = []types.NameEntry{{
 		Record:           types.NameRecord{Name: "alice", Tld: "epix", Owner: genAlice.String()},
-		LinkedIdentities: []types.LinkedIdentity{{Address: types.TestIdentityAddress("handwritten"), Label: "device"}},
+		LinkedIdentities: []types.LinkedIdentity{{Address: xidtestutil.TestIdentityAddress("handwritten"), Label: "device"}},
 	}}
 	xid.InitGenesis(ctx, k, gen)
 
-	id := identityOf(t, ctx, k, types.TestIdentityAddress("handwritten"))
+	id := identityOf(t, ctx, k, xidtestutil.TestIdentityAddress("handwritten"))
 	require.True(t, id.Active)
 	require.Equal(t, uint64(0), id.RevokedAt)
 	require.Equal(t, uint64(1), id.AddedAt)
@@ -164,7 +165,7 @@ func TestGenesis_NameAboveCapImportsButCannotGrow(t *testing.T) {
 	identities := make([]types.LinkedIdentity, 0, types.MaxLinkedIdentitiesPerName+1)
 	for i := 0; i <= types.MaxLinkedIdentitiesPerName; i++ {
 		identities = append(identities, types.LinkedIdentity{
-			Address: types.TestIdentityAddress(fmt.Sprintf("genesis%03d", i)), Label: "device", AddedAt: 1, Active: true,
+			Address: xidtestutil.TestIdentityAddress(fmt.Sprintf("genesis%03d", i)), Label: "device", AddedAt: 1, Active: true,
 		})
 	}
 	gen := types.DefaultGenesisState()
@@ -177,16 +178,16 @@ func TestGenesis_NameAboveCapImportsButCannotGrow(t *testing.T) {
 	require.NotPanics(t, func() { xid.InitGenesis(ctx, k, gen) })
 	require.Equal(t, types.MaxLinkedIdentitiesPerName+1, k.CountLinkedIdentities(ctx, "epix", "alice"))
 
-	_, err := k.LinkIdentity(ctx, types.SignLinkForTest(ctx.ChainID(), &types.MsgLinkIdentity{
+	_, err := k.LinkIdentity(ctx, xidtestutil.SignLinkForTest(ctx.ChainID(), &types.MsgLinkIdentity{
 		Owner: genAlice.String(), Name: "alice", Tld: "epix",
-		Identity: types.LinkedIdentity{Address: types.TestIdentityAddress("onemore"), Label: "device"},
+		Identity: types.LinkedIdentity{Address: xidtestutil.TestIdentityAddress("onemore"), Label: "device"},
 	}))
 	require.ErrorIs(t, err, types.ErrTooManyLinkedIdentities)
 
 	// The imported addresses still belong to alice.epix only.
-	_, err = k.LinkIdentity(ctx, types.SignLinkForTest(ctx.ChainID(), &types.MsgLinkIdentity{
+	_, err = k.LinkIdentity(ctx, xidtestutil.SignLinkForTest(ctx.ChainID(), &types.MsgLinkIdentity{
 		Owner: genBob.String(), Name: "bob", Tld: "epix",
-		Identity: types.LinkedIdentity{Address: types.TestIdentityAddress("genesis000"), Label: "device"},
+		Identity: types.LinkedIdentity{Address: xidtestutil.TestIdentityAddress("genesis000"), Label: "device"},
 	}))
 	require.ErrorIs(t, err, types.ErrIdentityAlreadyLinked)
 }

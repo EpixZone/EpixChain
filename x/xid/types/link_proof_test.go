@@ -10,6 +10,7 @@ import (
 	"github.com/ethereum/go-ethereum/crypto"
 	"github.com/stretchr/testify/require"
 
+	xidtestutil "github.com/cosmos/evm/x/xid/testutil"
 	"github.com/cosmos/evm/x/xid/types"
 )
 
@@ -26,8 +27,8 @@ func TestIdentityLinkStatement_Format(t *testing.T) {
 }
 
 func TestVerifyIdentityLinkSignature(t *testing.T) {
-	id := types.NewTestIdentity("phone")
-	other := types.NewTestIdentity("laptop")
+	id := xidtestutil.NewTestIdentity("phone")
+	other := xidtestutil.NewTestIdentity("laptop")
 	sig := id.LinkProof(proofChain, "alice", "epix", proofOwner)
 
 	require.NoError(t, types.VerifyIdentityLinkSignature(proofChain, "alice", "epix", proofOwner, id.Address, sig))
@@ -55,7 +56,7 @@ func TestVerifyIdentityLinkSignature(t *testing.T) {
 }
 
 func TestIdentityAddressFromSignature_RejectsNonCanonicalForms(t *testing.T) {
-	id := types.NewTestIdentity("phone")
+	id := xidtestutil.NewTestIdentity("phone")
 	const msg = "a message"
 	sig := id.SignMessage(msg)
 	got, err := types.IdentityAddressFromSignature(msg, sig)
@@ -88,7 +89,7 @@ func TestIdentityAddressFromSignature_RejectsNonCanonicalForms(t *testing.T) {
 // Messages of 253 bytes or more get a three-byte length prefix in the
 // Bitcoin signed message format.
 func TestIdentityAddressFromSignature_LongMessage(t *testing.T) {
-	id := types.NewTestIdentity("phone")
+	id := xidtestutil.NewTestIdentity("phone")
 	msg := string(make([]byte, 300))
 	got, err := types.IdentityAddressFromSignature(msg, id.SignMessage(msg))
 	require.NoError(t, err)
@@ -143,6 +144,6 @@ func TestVerifyIdentityLinkSignature_EpixNetVector(t *testing.T) {
 
 	key, err := crypto.HexToECDSA("11b913374fe145476b2798a4f6b88753c6228d8ea950f905723bcdbb343df0e7")
 	require.NoError(t, err)
-	got := types.TestIdentity{Key: key}.SignMessage(types.IdentityLinkStatement("epix_1916-1", "alice", "epix", owner, identity))
+	got := xidtestutil.TestIdentity{Key: key}.SignMessage(types.IdentityLinkStatement("epix_1916-1", "alice", "epix", owner, identity))
 	require.Equal(t, sigB64, base64.StdEncoding.EncodeToString(got))
 }

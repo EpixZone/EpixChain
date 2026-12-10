@@ -20,6 +20,7 @@ import (
 	"github.com/cosmos/evm/testutil/keyring"
 	testutiltypes "github.com/cosmos/evm/testutil/types"
 	evmtypes "github.com/cosmos/evm/x/vm/types"
+	xidtestutil "github.com/cosmos/evm/x/xid/testutil"
 	xidtypes "github.com/cosmos/evm/x/xid/types"
 
 	"github.com/cosmos/cosmos-sdk/baseapp"
@@ -151,7 +152,7 @@ func TestXIDPrecompileTxEventsAndPrimaryNameLogs(t *testing.T) {
 	}, xidEvents(res))
 
 	// The identity signs the link statement with the network's chain ID.
-	device := xidtypes.NewTestIdentity("integration-device")
+	device := xidtestutil.NewTestIdentity("integration-device")
 	proof := device.LinkProof(n.network.GetChainID(), "alice", "epix", aliceAcc)
 	res = n.callXID(0, xidprecompile.LinkIdentityMethod, "alice", "epix", device.Address, "phone", commitment, proof)
 	events = xidEvents(res)

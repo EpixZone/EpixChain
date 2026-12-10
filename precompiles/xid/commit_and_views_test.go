@@ -9,6 +9,7 @@ import (
 	"github.com/ethereum/go-ethereum/common"
 
 	"github.com/cosmos/evm/precompiles/xid"
+	xidtestutil "github.com/cosmos/evm/x/xid/testutil"
 	"github.com/cosmos/evm/x/xid/types"
 
 	"cosmossdk.io/math"
@@ -84,7 +85,7 @@ func (s *TxTestSuite) TestCommitThenRegister() {
 }
 
 func (s *TxTestSuite) TestLinkIdentity_ThroughExecuteNeedsTheProof() {
-	id := types.NewTestIdentity("exec-phone")
+	id := xidtestutil.NewTestIdentity("exec-phone")
 	owner := sdk.AccAddress(s.caller.Bytes()).String()
 
 	_, err := s.exec(xid.LinkIdentityMethod, false, "alice", "epix", id.Address, "phone", "", []byte{})
@@ -101,7 +102,7 @@ func (s *TxTestSuite) TestLinkIdentity_ThroughExecuteNeedsTheProof() {
 }
 
 func (s *TxTestSuite) TestSetRlnCommitment() {
-	id := types.NewTestIdentity("rln-phone")
+	id := xidtestutil.NewTestIdentity("rln-phone")
 	s.Require().NoError(s.call(xid.LinkIdentityMethod, "alice", "epix", id.Address, "phone", ""))
 	rln := strings.Repeat("0", 63) + "5"
 

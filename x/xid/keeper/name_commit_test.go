@@ -3,6 +3,7 @@ package keeper_test
 import (
 	"bytes"
 
+	xidtestutil "github.com/cosmos/evm/x/xid/testutil"
 	"github.com/cosmos/evm/x/xid/types"
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
@@ -144,7 +145,7 @@ func (s *MsgServerTestSuite) heightIndex() [][]byte {
 // --- Identity link proof ----------------------------------------------------
 
 // linkMsg links id to first.epix, the name the suite registers.
-func (s *MsgServerTestSuite) linkMsg(owner sdk.AccAddress, id types.TestIdentity, sig []byte) *types.MsgLinkIdentity {
+func (s *MsgServerTestSuite) linkMsg(owner sdk.AccAddress, id xidtestutil.TestIdentity, sig []byte) *types.MsgLinkIdentity {
 	return &types.MsgLinkIdentity{
 		Owner: owner.String(), Name: "first", Tld: "epix",
 		Identity:          types.LinkedIdentity{Address: id.Address, Label: "phone"},
@@ -153,8 +154,8 @@ func (s *MsgServerTestSuite) linkMsg(owner sdk.AccAddress, id types.TestIdentity
 }
 
 func (s *MsgServerTestSuite) TestLinkIdentity_NeedsTheIdentitysProof() {
-	id := types.NewTestIdentity("proof-phone")
-	other := types.NewTestIdentity("proof-other")
+	id := xidtestutil.NewTestIdentity("proof-phone")
+	other := xidtestutil.NewTestIdentity("proof-other")
 	chain := s.ctx.ChainID()
 
 	for _, tc := range []struct {
@@ -183,7 +184,7 @@ func (s *MsgServerTestSuite) TestLinkIdentity_NeedsTheIdentitysProof() {
 // After a transfer the new owner cannot reuse the proof the identity gave
 // the previous owner: it names the owner.
 func (s *MsgServerTestSuite) TestLinkIdentity_ProofDoesNotFollowATransfer() {
-	id := types.NewTestIdentity("proof-transfer")
+	id := xidtestutil.NewTestIdentity("proof-transfer")
 	proof := id.LinkProof(s.ctx.ChainID(), "first", "epix", s.alice.String())
 	_, err := s.keeper.LinkIdentity(s.ctx, s.linkMsg(s.alice, id, proof))
 	s.Require().NoError(err)
@@ -203,7 +204,7 @@ func (s *MsgServerTestSuite) TestLinkIdentity_ProofDoesNotFollowATransfer() {
 // commitment, for instance from another computer that does not hold its key)
 // needs no proof. A revoked one does, also when the owner revoked it.
 func (s *MsgServerTestSuite) TestLinkIdentity_ActiveRelinkNeedsNoProof() {
-	id := types.NewTestIdentity("proof-relink")
+	id := xidtestutil.NewTestIdentity("proof-relink")
 	_, err := s.keeper.LinkIdentity(s.ctx, s.linkMsg(s.alice, id, id.LinkProof(s.ctx.ChainID(), "first", "epix", s.alice.String())))
 	s.Require().NoError(err)
 
@@ -229,7 +230,7 @@ func (s *MsgServerTestSuite) TestLinkIdentity_ActiveRelinkNeedsNoProof() {
 
 	// Only the active record of this name counts: another name's owner
 	// cannot link it without a proof.
-	other := types.NewTestIdentity("proof-relink-other")
+	other := xidtestutil.NewTestIdentity("proof-relink-other")
 	_, err = s.keeper.LinkIdentity(s.ctx, s.linkMsg(s.alice, other, nil))
 	s.Require().ErrorIs(err, types.ErrInvalidIdentityProof)
 

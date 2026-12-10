@@ -9,6 +9,7 @@ import (
 	"github.com/ethereum/go-ethereum/common"
 
 	"github.com/cosmos/evm/precompiles/xid"
+	xidtestutil "github.com/cosmos/evm/x/xid/testutil"
 	"github.com/cosmos/evm/x/xid/types"
 
 	storetypes "github.com/cosmos/cosmos-sdk/store/v2/types"
@@ -80,7 +81,7 @@ func (s *TxTestSuite) TestRemoveIdentity_ABI() {
 }
 
 func (s *TxTestSuite) TestLinkIdentity_SizeLimits() {
-	err := s.call(xid.LinkIdentityMethod, "alice", "epix", types.TestIdentityAddress("identity"), strings.Repeat("l", types.MaxIdentityLabelLength+1), "")
+	err := s.call(xid.LinkIdentityMethod, "alice", "epix", xidtestutil.TestIdentityAddress("identity"), strings.Repeat("l", types.MaxIdentityLabelLength+1), "")
 	s.Require().ErrorIs(err, types.ErrInvalidIdentity)
 	s.Require().ErrorContains(err, "identity label is too long")
 
@@ -91,58 +92,58 @@ func (s *TxTestSuite) TestLinkIdentity_SizeLimits() {
 
 	// A linked address is always a 43 character identity address now (it
 	// must sign the link), so only the label is tried at its limit.
-	err = s.call(xid.LinkIdentityMethod, "alice", "epix", types.TestIdentityAddress("x"), strings.Repeat("l", types.MaxIdentityLabelLength), "")
+	err = s.call(xid.LinkIdentityMethod, "alice", "epix", xidtestutil.TestIdentityAddress("x"), strings.Repeat("l", types.MaxIdentityLabelLength), "")
 	s.Require().NoError(err)
 }
 
 func (s *TxTestSuite) TestLinkIdentity_Cap() {
 	for i := 0; i < types.MaxLinkedIdentitiesPerName; i++ {
-		s.Require().NoError(s.call(xid.LinkIdentityMethod, "alice", "epix", types.TestIdentityAddress(fmt.Sprintf("id%02d", i)), "device", ""))
+		s.Require().NoError(s.call(xid.LinkIdentityMethod, "alice", "epix", xidtestutil.TestIdentityAddress(fmt.Sprintf("id%02d", i)), "device", ""))
 	}
-	s.Require().NoError(s.call(xid.UnlinkIdentityMethod, "alice", "epix", types.TestIdentityAddress("id00")))
+	s.Require().NoError(s.call(xid.UnlinkIdentityMethod, "alice", "epix", xidtestutil.TestIdentityAddress("id00")))
 
-	err := s.call(xid.LinkIdentityMethod, "alice", "epix", types.TestIdentityAddress("extra"), "device", "")
+	err := s.call(xid.LinkIdentityMethod, "alice", "epix", xidtestutil.TestIdentityAddress("extra"), "device", "")
 	s.Require().ErrorIs(err, types.ErrTooManyLinkedIdentities)
 	s.Require().ErrorContains(err, "too many linked identities")
 
 	// Re-linking an existing record (label update, re-activation) is allowed.
-	s.Require().NoError(s.call(xid.LinkIdentityMethod, "alice", "epix", types.TestIdentityAddress("id05"), "renamed", ""))
-	s.Require().NoError(s.call(xid.LinkIdentityMethod, "alice", "epix", types.TestIdentityAddress("id00"), "back", ""))
+	s.Require().NoError(s.call(xid.LinkIdentityMethod, "alice", "epix", xidtestutil.TestIdentityAddress("id05"), "renamed", ""))
+	s.Require().NoError(s.call(xid.LinkIdentityMethod, "alice", "epix", xidtestutil.TestIdentityAddress("id00"), "back", ""))
 
 	// Unlink then remove frees a slot.
-	s.Require().NoError(s.call(xid.UnlinkIdentityMethod, "alice", "epix", types.TestIdentityAddress("id07")))
-	s.Require().NoError(s.call(xid.RemoveIdentityMethod, "alice", "epix", types.TestIdentityAddress("id07")))
-	s.Require().NoError(s.call(xid.LinkIdentityMethod, "alice", "epix", types.TestIdentityAddress("extra"), "device", ""))
+	s.Require().NoError(s.call(xid.UnlinkIdentityMethod, "alice", "epix", xidtestutil.TestIdentityAddress("id07")))
+	s.Require().NoError(s.call(xid.RemoveIdentityMethod, "alice", "epix", xidtestutil.TestIdentityAddress("id07")))
+	s.Require().NoError(s.call(xid.LinkIdentityMethod, "alice", "epix", xidtestutil.TestIdentityAddress("extra"), "device", ""))
 	s.Require().Len(s.linkedAddresses(), types.MaxLinkedIdentitiesPerName)
 }
 
 func (s *TxTestSuite) TestRemoveIdentity() {
-	s.Require().NoError(s.call(xid.LinkIdentityMethod, "alice", "epix", types.TestIdentityAddress("phone"), "phone", strings.Repeat("0", 63)+"7"))
-	s.Require().NoError(s.call(xid.LinkIdentityMethod, "alice", "epix", types.TestIdentityAddress("laptop"), "laptop", ""))
+	s.Require().NoError(s.call(xid.LinkIdentityMethod, "alice", "epix", xidtestutil.TestIdentityAddress("phone"), "phone", strings.Repeat("0", 63)+"7"))
+	s.Require().NoError(s.call(xid.LinkIdentityMethod, "alice", "epix", xidtestutil.TestIdentityAddress("laptop"), "laptop", ""))
 
-	err := s.call(xid.RemoveIdentityMethod, "alice", "epix", types.TestIdentityAddress("phone"))
+	err := s.call(xid.RemoveIdentityMethod, "alice", "epix", xidtestutil.TestIdentityAddress("phone"))
 	s.Require().ErrorIs(err, types.ErrIdentityNotRevoked)
 	s.Require().ErrorContains(err, "identity is not revoked")
 
-	err = s.call(xid.RemoveIdentityMethod, "alice", "epix", types.TestIdentityAddress("missing"))
+	err = s.call(xid.RemoveIdentityMethod, "alice", "epix", xidtestutil.TestIdentityAddress("missing"))
 	s.Require().ErrorIs(err, types.ErrIdentityNotFound)
 
 	// An empty address is not refused as such: there is just no such record.
 	err = s.call(xid.RemoveIdentityMethod, "alice", "epix", "")
 	s.Require().ErrorIs(err, types.ErrIdentityNotFound)
 
-	s.Require().NoError(s.call(xid.UnlinkIdentityMethod, "alice", "epix", types.TestIdentityAddress("phone")))
+	s.Require().NoError(s.call(xid.UnlinkIdentityMethod, "alice", "epix", xidtestutil.TestIdentityAddress("phone")))
 
 	// Only the owner.
 	owner := s.caller
 	s.caller = common.HexToAddress("0x2222222222222222222222222222222222222222")
-	err = s.call(xid.RemoveIdentityMethod, "alice", "epix", types.TestIdentityAddress("phone"))
+	err = s.call(xid.RemoveIdentityMethod, "alice", "epix", xidtestutil.TestIdentityAddress("phone"))
 	s.Require().ErrorContains(err, "caller is not the owner")
 	s.caller = owner
-	s.Require().Contains(s.linkedAddresses(), types.TestIdentityAddress("phone"))
+	s.Require().Contains(s.linkedAddresses(), xidtestutil.TestIdentityAddress("phone"))
 
 	logs := len(s.stateDB.logs)
-	s.Require().NoError(s.call(xid.RemoveIdentityMethod, "Alice", "EPIX", types.TestIdentityAddress("phone")))
+	s.Require().NoError(s.call(xid.RemoveIdentityMethod, "Alice", "EPIX", xidtestutil.TestIdentityAddress("phone")))
 
 	// One IdentityRemoved log, and no content root change.
 	s.Require().Len(s.stateDB.logs, logs+1)
@@ -151,14 +152,14 @@ func (s *TxTestSuite) TestRemoveIdentity() {
 	s.Require().Equal(event.ID, l.Topics[0])
 	vals, err := event.Inputs.NonIndexed().Unpack(l.Data)
 	s.Require().NoError(err)
-	s.Require().Equal([]interface{}{"alice", "epix", types.TestIdentityAddress("phone")}, vals)
+	s.Require().Equal([]interface{}{"alice", "epix", xidtestutil.TestIdentityAddress("phone")}, vals)
 
-	s.Require().NotContains(s.linkedAddresses(), types.TestIdentityAddress("phone"))
-	s.Require().Contains(s.linkedAddresses(), types.TestIdentityAddress("laptop"))
+	s.Require().NotContains(s.linkedAddresses(), xidtestutil.TestIdentityAddress("phone"))
+	s.Require().Contains(s.linkedAddresses(), xidtestutil.TestIdentityAddress("laptop"))
 
-	_, _, found := s.reverseResolveByIdentity(types.TestIdentityAddress("phone"))
+	_, _, found := s.reverseResolveByIdentity(xidtestutil.TestIdentityAddress("phone"))
 	s.Require().False(found, "a removed identity does not reverse resolve")
-	name, tld, found := s.reverseResolveByIdentity(types.TestIdentityAddress("laptop"))
+	name, tld, found := s.reverseResolveByIdentity(xidtestutil.TestIdentityAddress("laptop"))
 	s.Require().True(found)
 	s.Require().Equal("alice", name)
 	s.Require().Equal("epix", tld)
@@ -172,17 +173,17 @@ func (s *TxTestSuite) TestRemoveIdentity() {
 	// The address stays bound to alice.epix: another name cannot link it, but
 	// alice.epix can link it again as a new identity.
 	s.Require().NoError(s.call(xid.RegisterMethod, "other", "epix"))
-	err = s.call(xid.LinkIdentityMethod, "other", "epix", types.TestIdentityAddress("phone"), "phone", "")
+	err = s.call(xid.LinkIdentityMethod, "other", "epix", xidtestutil.TestIdentityAddress("phone"), "phone", "")
 	s.Require().ErrorIs(err, types.ErrIdentityAlreadyLinked)
 
 	s.ctx = s.ctx.WithBlockHeight(s.ctx.BlockHeight() + 5)
-	s.Require().NoError(s.call(xid.LinkIdentityMethod, "alice", "epix", types.TestIdentityAddress("phone"), "phone 2", ""))
-	id, found := s.keeper.GetLinkedIdentityEntry(s.ctx, "epix", "alice", types.TestIdentityAddress("phone"))
+	s.Require().NoError(s.call(xid.LinkIdentityMethod, "alice", "epix", xidtestutil.TestIdentityAddress("phone"), "phone 2", ""))
+	id, found := s.keeper.GetLinkedIdentityEntry(s.ctx, "epix", "alice", xidtestutil.TestIdentityAddress("phone"))
 	s.Require().True(found)
 	s.Require().True(id.Active)
 	s.Require().Zero(id.RevokedAt)
 	s.Require().Zero(id.RevokedAtTime)
-	_, _, found = s.reverseResolveByIdentity(types.TestIdentityAddress("phone"))
+	_, _, found = s.reverseResolveByIdentity(xidtestutil.TestIdentityAddress("phone"))
 	s.Require().True(found)
 	s.requireProofFolds("alice")
 	s.requireProofFolds("other")
@@ -200,9 +201,9 @@ func (s *TxTestSuite) TestLinkIdentity_GasAtTheCap() {
 		return used
 	}
 
-	first := gasFor(types.TestIdentityAddress("first"))
+	first := gasFor(xidtestutil.TestIdentityAddress("first"))
 	for i := 1; i < types.MaxLinkedIdentitiesPerName-1; i++ {
-		s.Require().NoError(s.call(xid.LinkIdentityMethod, "alice", "epix", types.TestIdentityAddress(fmt.Sprintf("number%02d", i)), "a device label", ""))
+		s.Require().NoError(s.call(xid.LinkIdentityMethod, "alice", "epix", xidtestutil.TestIdentityAddress(fmt.Sprintf("number%02d", i)), "a device label", ""))
 	}
 	s.Require().Len(s.linkedAddresses(), types.MaxLinkedIdentitiesPerName-1)
 	base := s.ctx
@@ -210,11 +211,11 @@ func (s *TxTestSuite) TestLinkIdentity_GasAtTheCap() {
 	s.keeper.CountLinkedIdentities(s.ctx, "epix", "alice")
 	countGas := s.ctx.GasMeter().GasConsumed()
 	s.ctx = base
-	last := gasFor(types.TestIdentityAddress("last"))
+	last := gasFor(xidtestutil.TestIdentityAddress("last"))
 	s.T().Logf("linkIdentity KV gas: %d at 0 records, %d at 31 records (the cap check is %d of it)", first, last, countGas)
 	s.Require().Less(last, uint64(500_000), "link at 31 records should stay modest")
 
-	err := s.call(xid.LinkIdentityMethod, "alice", "epix", types.TestIdentityAddress("qyoneover"), "a device label", "")
+	err := s.call(xid.LinkIdentityMethod, "alice", "epix", xidtestutil.TestIdentityAddress("qyoneover"), "a device label", "")
 	s.Require().ErrorIs(err, types.ErrTooManyLinkedIdentities)
 }
 
@@ -239,7 +240,7 @@ func (s *TxTestSuite) TestTransferName_RevokesIdentitiesAndGasAtTheCap() {
 
 	addresses := make([]string, 0, types.MaxLinkedIdentitiesPerName)
 	for i := 0; i < types.MaxLinkedIdentitiesPerName; i++ {
-		address := types.TestIdentityAddress(fmt.Sprintf("identity%02d", i))
+		address := xidtestutil.TestIdentityAddress(fmt.Sprintf("identity%02d", i))
 		label := strings.Repeat("l", types.MaxIdentityLabelLength)
 		// The 32 little-endian bytes of the field element i+1.
 		rln := fmt.Sprintf("%02x", i+1) + strings.Repeat("0", 62)

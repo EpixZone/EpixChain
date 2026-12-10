@@ -39,9 +39,9 @@ func IdentityLinkStatement(chainID, name, tld, owner, identity string) string {
 	)
 }
 
-// bitcoinMessageDigest is sha256(sha256(magic || varint(len(msg)) || msg)),
+// IdentitySignatureDigest is sha256(sha256(magic || varint(len(msg)) || msg)),
 // the digest EpixNet signs for a message (epix_crypt::sign).
-func bitcoinMessageDigest(msg string) []byte {
+func IdentitySignatureDigest(msg string) []byte {
 	buf := make([]byte, 0, len(bitcoinSignedMessageMagic)+9+len(msg))
 	buf = append(buf, bitcoinSignedMessageMagic...)
 	n := uint64(len(msg))
@@ -88,7 +88,7 @@ func IdentityAddressFromSignature(msg string, sig []byte) (string, error) {
 	rsv := make([]byte, IdentitySignatureLength)
 	copy(rsv, sig[1:65])
 	rsv[64] = header - 27
-	pub, err := crypto.SigToPub(bitcoinMessageDigest(msg), rsv)
+	pub, err := crypto.SigToPub(IdentitySignatureDigest(msg), rsv)
 	if err != nil {
 		return "", ErrInvalidIdentityProof.Wrapf("cannot recover the signing key: %s", err)
 	}
