@@ -24,8 +24,11 @@ func InitGenesis(ctx sdk.Context, k keeper.Keeper, genState *types.GenesisState)
 		k.SetTLDConfig(ctx, tld)
 	}
 
-	// Set name entries and build owner/TLD counts
-	ownerCounts := make(map[string]uint64)
+	// Set name entries and build owner/TLD counts. The owner count is added
+	// up in the store, name by name, as the live chain does: two owner strings
+	// can share one count key (the key holds 20 address bytes), and writing
+	// per-string totals from a Go map would leave whichever came last, in an
+	// order that differs between nodes.
 	tldCounts := make(map[string]uint64)
 	for _, entry := range genState.Names {
 		k.SetNameRecord(ctx, entry.Record)
@@ -35,7 +38,7 @@ func InitGenesis(ctx sdk.Context, k keeper.Keeper, genState *types.GenesisState)
 			panic(err)
 		}
 		k.SetOwnerIndex(ctx, ownerAddr, entry.Record.Tld, entry.Record.Name)
-		ownerCounts[entry.Record.Owner]++
+		k.IncrementOwnerCount(ctx, ownerAddr)
 		tldCounts[entry.Record.Tld]++
 
 		if entry.Profile != nil {
@@ -57,10 +60,34 @@ func InitGenesis(ctx sdk.Context, k keeper.Keeper, genState *types.GenesisState)
 		}
 	}
 
-	// Persist owner counts
-	for ownerBech32, count := range ownerCounts {
-		ownerAddr, _ := sdk.AccAddressFromBech32(ownerBech32)
-		k.SetOwnerCount(ctx, ownerAddr, count)
+	// Primary names, burned fee totals and the addresses of removed
+	// identities. A genesis file from before these fields existed has none of
+	// them, and then nothing is written here, as before.
+	for _, primary := range genState.PrimaryNames {
+		ownerAddr, err := sdk.AccAddressFromBech32(primary.Owner)
+		if err != nil {
+			panic(err)
+		}
+		k.SetPrimaryNameEntry(ctx, ownerAddr, primary.Tld, primary.Name)
+	}
+	if total, err := types.ParseFeesBurned(genState.TotalFeesBurned); err != nil {
+		panic(err)
+	} else if total.IsPositive() {
+		k.AddGlobalFeesBurned(ctx, total)
+	}
+	for _, burned := range genState.TldFeesBurned {
+		amount, err := types.ParseFeesBurned(burned.Amount)
+		if err != nil {
+			panic(err)
+		}
+		if amount.IsPositive() {
+			k.AddTLDFeesBurned(ctx, burned.Tld, amount)
+		}
+	}
+	for _, removed := range genState.RemovedIdentities {
+		if err := k.ImportRemovedIdentity(ctx, removed); err != nil {
+			panic(err)
+		}
 	}
 
 	// Persist global name count
@@ -97,9 +124,36 @@ func ExportGenesis(ctx sdk.Context, k keeper.Keeper) *types.GenesisState {
 		return false
 	})
 
+	// A primary name entry only counts while its owner still owns the name
+	// (the queries ignore it otherwise), so only those are exported.
+	primaryNames := []types.PrimaryNameEntry{}
+	k.IteratePrimaryNames(ctx, func(owner sdk.AccAddress, tld, name string) bool {
+		if record, found := k.GetNameRecord(ctx, tld, name); found && record.Owner == owner.String() {
+			primaryNames = append(primaryNames, types.PrimaryNameEntry{Owner: owner.String(), Tld: tld, Name: name})
+		}
+		return false
+	})
+
+	tldFeesBurned := []types.TLDFeesBurnedEntry{}
+	for _, tld := range tlds {
+		if amount := k.GetTLDFeesBurned(ctx, tld.Tld); amount.IsPositive() {
+			tldFeesBurned = append(tldFeesBurned, types.TLDFeesBurnedEntry{Tld: tld.Tld, Amount: amount.String()})
+		}
+	}
+
+	removedIdentities := []types.RemovedIdentityEntry{}
+	k.IterateRemovedIdentities(ctx, func(removed types.RemovedIdentityEntry) bool {
+		removedIdentities = append(removedIdentities, removed)
+		return false
+	})
+
 	return &types.GenesisState{
-		Params: params,
-		Tlds:   tlds,
-		Names:  names,
+		Params:            params,
+		Tlds:              tlds,
+		Names:             names,
+		PrimaryNames:      primaryNames,
+		TotalFeesBurned:   k.GetGlobalFeesBurned(ctx).String(),
+		TldFeesBurned:     tldFeesBurned,
+		RemovedIdentities: removedIdentities,
 	}
 }

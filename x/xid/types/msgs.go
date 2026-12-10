@@ -29,7 +29,11 @@ func (msg *MsgRegisterName) GetSigners() []sdk.AccAddress {
 
 // ValidateBasic performs stateless validation for MsgRegisterName.
 func (msg *MsgRegisterName) ValidateBasic() error {
-	if _, err := sdk.AccAddressFromBech32(msg.Owner); err != nil {
+	ownerAddr, err := sdk.AccAddressFromBech32(msg.Owner)
+	if err != nil {
+		return err
+	}
+	if err := ValidateOwnerAddress(ownerAddr); err != nil {
 		return err
 	}
 	if err := ValidateName(msg.Name); err != nil {
@@ -51,6 +55,9 @@ func (msg *MsgTransferName) ValidateBasic() error {
 	}
 	newOwnerAddr, err := sdk.AccAddressFromBech32(msg.NewOwner)
 	if err != nil {
+		return err
+	}
+	if err := ValidateOwnerAddress(newOwnerAddr); err != nil {
 		return err
 	}
 	if msg.Owner == msg.NewOwner {
@@ -105,11 +112,8 @@ func (msg *MsgSetDNSRecord) ValidateBasic() error {
 	if err := ValidateDNSRecordType(msg.Record.RecordType); err != nil {
 		return err
 	}
-	if msg.Record.Value == "" {
-		return ErrInvalidDNSRecord.Wrap("record value cannot be empty")
-	}
-	if len(msg.Record.Value) > MaxDNSValueLength {
-		return ErrInvalidDNSRecord.Wrapf("record value exceeds maximum length of %d characters", MaxDNSValueLength)
+	if err := ValidateDNSValue(msg.Record.Value); err != nil {
+		return err
 	}
 	return ValidateDNSTTL(msg.Record.Ttl)
 }
@@ -131,10 +135,7 @@ func (msg *MsgDeleteDNSRecord) ValidateBasic() error {
 	if err := ValidateTLD(msg.Tld); err != nil {
 		return err
 	}
-	if msg.RecordType == 0 {
-		return ErrInvalidDNSRecord.Wrap("record type cannot be 0")
-	}
-	return nil
+	return ValidateStoredDNSRecordType(msg.RecordType)
 }
 
 // GetSigners returns the expected signers for MsgCreateTLD.
@@ -277,7 +278,10 @@ func (msg *MsgUnlinkIdentity) GetSigners() []sdk.AccAddress {
 	return []sdk.AccAddress{signer}
 }
 
-// ValidateBasic performs stateless validation for MsgUnlinkIdentity.
+// ValidateBasic performs stateless validation for MsgUnlinkIdentity. An
+// empty address is not refused here: the precompile of v0.7.5 could link one,
+// and such a record must stay unlinkable. Without a record the handler
+// answers that the identity was not found.
 func (msg *MsgUnlinkIdentity) ValidateBasic() error {
 	if _, err := sdk.AccAddressFromBech32(msg.Owner); err != nil {
 		return err
@@ -285,13 +289,7 @@ func (msg *MsgUnlinkIdentity) ValidateBasic() error {
 	if err := ValidateName(msg.Name); err != nil {
 		return err
 	}
-	if err := ValidateTLD(msg.Tld); err != nil {
-		return err
-	}
-	if msg.Address == "" {
-		return ErrInvalidIdentity.Wrap("identity address cannot be empty")
-	}
-	return nil
+	return ValidateTLD(msg.Tld)
 }
 
 // GetSigners returns the expected signers for MsgRemoveIdentity.
@@ -301,8 +299,8 @@ func (msg *MsgRemoveIdentity) GetSigners() []sdk.AccAddress {
 }
 
 // ValidateBasic performs stateless validation for MsgRemoveIdentity. The
-// address length is not limited here, so a record linked before the limit
-// existed can still be removed.
+// address is not checked here, neither its length nor that it is set, so a
+// record linked before those rules existed can still be removed.
 func (msg *MsgRemoveIdentity) ValidateBasic() error {
 	if _, err := sdk.AccAddressFromBech32(msg.Owner); err != nil {
 		return err
@@ -310,11 +308,5 @@ func (msg *MsgRemoveIdentity) ValidateBasic() error {
 	if err := ValidateName(msg.Name); err != nil {
 		return err
 	}
-	if err := ValidateTLD(msg.Tld); err != nil {
-		return err
-	}
-	if msg.Address == "" {
-		return ErrInvalidIdentity.Wrap("identity address cannot be empty")
-	}
-	return nil
+	return ValidateTLD(msg.Tld)
 }

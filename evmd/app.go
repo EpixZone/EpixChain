@@ -406,11 +406,8 @@ func NewExampleApp(
 
 	app.FeeGrantKeeper = feegrantkeeper.NewKeeper(appCodec, runtime.NewKVStoreService(keys[feegrant.StoreKey]), app.AccountKeeper)
 
-	// register the staking hooks
-	// NOTE: stakingKeeper above is passed by reference, so that it will contain these hooks
-	app.StakingKeeper.SetHooks(
-		stakingtypes.NewMultiStakingHooks(app.DistrKeeper.Hooks(), app.SlashingKeeper.Hooks()),
-	)
+	// NOTE: the staking hooks are registered further down, after the EpixMint
+	// keeper exists, because it provides one of them.
 
 	app.AuthzKeeper = authzkeeper.NewKeeper(
 		runtime.NewKVStoreService(keys[authzkeeper.StoreKey]),
@@ -505,6 +502,23 @@ func NewExampleApp(
 		app.DistrKeeper,
 		app.StakingKeeper,
 		authtypes.NewModuleAddress(govtypes.ModuleName).String(),
+	)
+
+	// register the staking hooks
+	// NOTE: stakingKeeper above is passed by reference, so that it will contain these hooks
+	//
+	// The EpixMint hook enforces min_validator_self_delegation on every new
+	// validator, including ones created through authz MsgExec or the EVM
+	// staking precompile, which the ante handler does not see. It comes first
+	// so that a validator below the minimum is refused before the other
+	// modules set up their records for it. It relies on the staking module
+	// being initialised before epixmint at genesis (see genesisModuleOrder).
+	app.StakingKeeper.SetHooks(
+		stakingtypes.NewMultiStakingHooks(
+			app.EpixMintKeeper.Hooks(),
+			app.DistrKeeper.Hooks(),
+			app.SlashingKeeper.Hooks(),
+		),
 	)
 
 	// Set up TopHolders keeper in memory-only mode (nil store keys). It is NOT

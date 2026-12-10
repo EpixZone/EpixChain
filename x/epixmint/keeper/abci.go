@@ -2,6 +2,8 @@ package keeper
 
 import (
 	"context"
+	"errors"
+	"math/big"
 
 	"github.com/cosmos/evm/x/epixmint/types"
 
@@ -37,7 +39,7 @@ func (k Keeper) MintCoins(ctx context.Context) error {
 	}
 
 	// Calculate tokens to mint this block using dynamic emission rate
-	tokensPerBlock := calculateCurrentEmissionRate(ctx, params)
+	tokensPerBlock := k.calculateCurrentEmissionRate(ctx, params)
 
 	// Ensure we don't exceed max supply
 	if currentSupply.Amount.Add(tokensPerBlock).GT(params.MaxSupply) {
@@ -144,23 +146,46 @@ func (k Keeper) distributeMintedTokens(ctx context.Context, mintedCoins sdk.Coin
 			return nil
 		}
 
-		// Send to distribution module for validator rewards
-		err = k.bankKeeper.SendCoinsFromModuleToModule(ctx, types.ModuleName, "distribution", stakingRewardsCoins)
-		if err != nil {
-			return err
+		// Split the staking share between the bonded validators in whole
+		// coins, rounding down. Only the sum of the shares is sent to the
+		// distribution module, so the rewards it owes the validators always
+		// match the coins it holds. Splitting by a rounded decimal share
+		// instead can credit slightly more or less than was sent.
+		validatorAmounts, allocatedAmount := splitByVotingPower(stakingRewardsAmount, bondedValidators, totalVotingPower)
+		remainderAmount := stakingRewardsAmount.Sub(allocatedAmount)
+
+		if allocatedAmount.IsPositive() {
+			// Send to distribution module for validator rewards
+			allocatedCoins := sdk.NewCoins(sdk.NewCoin(params.MintDenom, allocatedAmount))
+			err = k.bankKeeper.SendCoinsFromModuleToModule(ctx, types.ModuleName, "distribution", allocatedCoins)
+			if err != nil {
+				return err
+			}
+
+			// Allocate tokens to all bonded validators
+			err = k.allocateTokensToValidators(ctx, bondedValidators, validatorAmounts, params.MintDenom)
+			if err != nil {
+				return err
+			}
 		}
 
-		// Allocate tokens to all bonded validators
-		err = k.allocateTokensToValidators(ctx, bondedValidators, totalVotingPower, sdk.NewDecCoinsFromCoins(stakingRewardsCoins...))
-		if err != nil {
-			return err
+		// The rounding remainder is less than one base unit per validator. It
+		// goes to the community pool, which is funded from the epixmint module
+		// account like the community share above.
+		if remainderAmount.IsPositive() {
+			remainderCoins := sdk.NewCoins(sdk.NewCoin(params.MintDenom, remainderAmount))
+			epixmintModuleAddr := k.accountKeeper.GetModuleAddress(types.ModuleName)
+			if err := k.distributionKeeper.FundCommunityPool(ctx, remainderCoins, epixmintModuleAddr); err != nil {
+				return err
+			}
 		}
 
 		// Emit staking rewards event
 		sdkCtx.EventManager().EmitEvent(
 			sdk.NewEvent(
 				types.EventTypeMint,
-				sdk.NewAttribute("staking_rewards_amount", stakingRewardsAmount.String()),
+				sdk.NewAttribute("staking_rewards_amount", allocatedAmount.String()),
+				sdk.NewAttribute("staking_rewards_remainder_to_community_pool", remainderAmount.String()),
 			),
 		)
 	}
@@ -169,16 +194,35 @@ func (k Keeper) distributeMintedTokens(ctx context.Context, mintedCoins sdk.Coin
 }
 
 // getBondedValidators returns the bonded validators and their total voting power.
+//
+// It reads the staking last-validator-power index, which holds only the
+// validators that were in the bonded set at the end of the last block, and
+// loads just those records. The index is bounded by the staking MaxValidators
+// param, so the cost per block does not grow with the number of unbonded
+// validator records. The index is ordered by operator address, the same order
+// a scan over all validator records gives.
 func (k Keeper) getBondedValidators(ctx context.Context) ([]stakingtypes.Validator, math.Int, error) {
-	validators, err := k.stakingKeeper.GetAllValidators(ctx)
+	iterator, err := k.stakingKeeper.LastValidatorsIterator(ctx)
 	if err != nil {
 		return nil, math.ZeroInt(), err
 	}
+	defer iterator.Close()
 
-	bondedValidators := make([]stakingtypes.Validator, 0, len(validators))
+	var bondedValidators []stakingtypes.Validator
 	totalVotingPower := math.ZeroInt()
 
-	for _, validator := range validators {
+	for ; iterator.Valid(); iterator.Next() {
+		operator := sdk.ValAddress(stakingtypes.AddressFromLastValidatorPowerKey(iterator.Key()))
+
+		validator, err := k.stakingKeeper.GetValidator(ctx, operator)
+		if err != nil {
+			// An index entry without a validator record has nobody to pay.
+			if errors.Is(err, stakingtypes.ErrNoValidatorFound) {
+				continue
+			}
+			return nil, math.ZeroInt(), err
+		}
+
 		if validator.IsBonded() {
 			bondedValidators = append(bondedValidators, validator)
 			totalVotingPower = totalVotingPower.Add(validator.GetTokens())
@@ -188,23 +232,39 @@ func (k Keeper) getBondedValidators(ctx context.Context) ([]stakingtypes.Validat
 	return bondedValidators, totalVotingPower, nil
 }
 
-// allocateTokensToValidators allocates tokens to the given bonded validators
-// proportionally to their voting power. The caller must ensure the tokens have
-// already been transferred to the distribution module and that
-// totalVotingPower is non-zero.
-func (k Keeper) allocateTokensToValidators(ctx context.Context, bondedValidators []stakingtypes.Validator, totalVotingPower math.Int, tokens sdk.DecCoins) error {
-	totalPower := math.LegacyNewDecFromInt(totalVotingPower)
+// splitByVotingPower splits amount between the validators in proportion to
+// their tokens, rounding each share down to a whole coin. It returns the
+// share of each validator, in the same order, and the sum of the shares. The
+// sum is at most amount and falls short of it by less than one base unit per
+// validator. totalVotingPower must be the non-zero sum of the validators'
+// tokens.
+func splitByVotingPower(amount math.Int, validators []stakingtypes.Validator, totalVotingPower math.Int) ([]math.Int, math.Int) {
+	shares := make([]math.Int, len(validators))
+	sum := math.ZeroInt()
 
-	for _, validator := range bondedValidators {
-		// Calculate validator's share based on voting power
-		validatorPower := math.LegacyNewDecFromInt(validator.GetTokens())
-		validatorShare := validatorPower.Quo(totalPower)
+	for i, validator := range validators {
+		// amount * tokens / total, on big.Int so the product cannot overflow
+		// the 256 bit limit of math.Int. The result is at most amount.
+		share := new(big.Int).Mul(amount.BigInt(), validator.GetTokens().BigInt())
+		share.Quo(share, totalVotingPower.BigInt())
 
-		// Calculate validator's allocation
-		validatorTokens := make(sdk.DecCoins, len(tokens))
-		for i, token := range tokens {
-			validatorTokens[i] = sdk.NewDecCoinFromDec(token.Denom, token.Amount.Mul(validatorShare))
+		shares[i] = math.NewIntFromBigInt(share)
+		sum = sum.Add(shares[i])
+	}
+
+	return shares, sum
+}
+
+// allocateTokensToValidators credits each bonded validator with its amount of
+// denom. The caller must ensure the sum of the amounts has already been
+// transferred to the distribution module.
+func (k Keeper) allocateTokensToValidators(ctx context.Context, bondedValidators []stakingtypes.Validator, amounts []math.Int, denom string) error {
+	for i, validator := range bondedValidators {
+		if !amounts[i].IsPositive() {
+			continue
 		}
+
+		validatorTokens := sdk.NewDecCoinsFromCoins(sdk.NewCoin(denom, amounts[i]))
 
 		// Allocate tokens to validator
 		err := k.distributionKeeper.AllocateTokensToValidator(ctx, validator, validatorTokens)

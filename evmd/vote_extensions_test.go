@@ -140,3 +140,49 @@ func TestExtendVoteCarriesTheNextValidatorsHash(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, abci.ResponseVerifyVoteExtension_REJECT, verify(malformedBz))
 }
+
+// While x/vrf is disabled the stored latest beacon is an old one, so
+// ExtendVote must leave it out of the signed extension. Peers still accept
+// such an extension, and it comes back once the module is enabled again.
+func TestExtendVoteLeavesOutTheBeaconWhileVrfIsDisabled(t *testing.T) {
+	configurator := evmtypes.NewEVMConfigurator()
+	configurator.ResetTestConfig()
+	t.Cleanup(configurator.ResetTestConfig)
+
+	chainID := testconstants.ExampleChainID
+	app := Setup(t, chainID.ChainID, chainID.EVMChainID)
+
+	const height = 9
+	ctx := app.NewContextLegacy(false, cmtproto.Header{Height: height, ChainID: chainID.ChainID})
+	app.XIDKeeper.SetStateDigest(ctx, xidtypes.StateDigest{Digest: "d1", Height: height - 1})
+	app.VRFKeeper.SetBeacon(ctx, vrftypes.RandomBeacon{Height: height - 1, Beacon: "aa11"})
+	app.VRFKeeper.SetLatestHeight(ctx, height-1)
+
+	extend := func() xidtypes.AttestationVoteExtension {
+		resp, err := app.extendVoteHandler()(ctx, &abci.RequestExtendVote{Height: height, Time: time.Unix(1_800_000_000, 0)})
+		require.NoError(t, err)
+		var ext xidtypes.AttestationVoteExtension
+		require.NoError(t, ext.Unmarshal(resp.VoteExtension))
+		res, err := app.verifyVoteExtensionHandler()(ctx, &abci.RequestVerifyVoteExtension{Height: height, VoteExtension: resp.VoteExtension})
+		require.NoError(t, err)
+		require.Equal(t, abci.ResponseVerifyVoteExtension_ACCEPT, res.Status)
+		return ext
+	}
+
+	params := app.VRFKeeper.GetParams(ctx)
+	require.True(t, params.Enabled)
+	ext := extend()
+	require.Equal(t, "aa11", ext.VrfBeacon)
+	require.Equal(t, uint64(height-1), ext.VrfBeaconHeight)
+
+	params.Enabled = false
+	require.NoError(t, app.VRFKeeper.SetParams(ctx, params))
+	ext = extend()
+	require.Empty(t, ext.VrfBeacon)
+	require.Zero(t, ext.VrfBeaconHeight)
+	require.Equal(t, "d1", ext.Digest, "the xID digest is still attested")
+
+	params.Enabled = true
+	require.NoError(t, app.VRFKeeper.SetParams(ctx, params))
+	require.Equal(t, "aa11", extend().VrfBeacon)
+}

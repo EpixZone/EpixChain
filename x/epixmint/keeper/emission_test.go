@@ -103,25 +103,6 @@ func TestEmissionCalculation(t *testing.T) {
 	}
 }
 
-func TestTwentyYearEmissionTotal(t *testing.T) {
-	// Test that the total emission over 20 years approaches 42B EPIX
-	// Calculate total using geometric series formula
-	// Total = a * (1 - r^n) / (1 - r)
-	// Where: a = 10.527B, r = 0.75, n = 20
-
-	a := 10.527e9 // 10.527 billion
-	r := 0.75     // retention rate (1 - 0.25)
-	n := 20.0     // 20 years
-
-	total := a * (1 - math.Pow(r, n)) / (1 - r)
-
-	// Should be very close to 42 billion (allowing for some precision differences)
-	require.InDelta(t, 42.0e9, total, 0.2e9, "Total emission over 20 years should be ~42B EPIX")
-
-	// Verify it's close to 42B (the max supply protection will ensure we don't exceed 42B)
-	require.InDelta(t, 42.0e9, total, 0.5e9, "Total should be close to 42B")
-}
-
 func TestEmissionRateDecrease(t *testing.T) {
 	// Test that emission rate decreases each year by approximately 25%
 	initialAmount := 10.527e9 // 10.527 billion EPIX
@@ -302,4 +283,65 @@ func TestApproximateDecayWithDecEdgeCases(t *testing.T) {
 				"Result should be deterministic on iteration %d", i)
 		}
 	})
+}
+
+// The decay factor must stay at base^MaxDecayYears for every exponent from
+// MaxDecayYears on, including the fractional exponents of the year right
+// after it.
+func TestApproximateDecayWithDecTailIsFlat(t *testing.T) {
+	base := sdkmath.LegacyMustNewDecFromStr("0.75")
+	tail := keeper.ApproximateDecayWithDec(base, sdkmath.LegacyNewDec(keeper.MaxDecayYears))
+	require.Equal(t, "0.003171211938933993", tail.String())
+
+	for _, e := range []string{"20.000000190258751903", "20.5", "20.999", "20.999999809741248097", "21", "21.5", "200"} {
+		got := keeper.ApproximateDecayWithDec(base, sdkmath.LegacyMustNewDecFromStr(e))
+		require.Equal(t, tail.String(), got.String(), "exp=%s should give the tail factor", e)
+	}
+
+	// Just below the cap the curve is still decaying.
+	below := keeper.ApproximateDecayWithDec(base, sdkmath.LegacyMustNewDecFromStr("19.999"))
+	require.True(t, below.GT(tail), "factor at 19.999 years (%s) should be above the tail (%s)", below, tail)
+}
+
+// An exponent that does not fit an int64 gives the tail factor too. It used
+// to panic in Int64(), which stopped minting and made the emission queries
+// panic for a chain whose stored position was that large.
+func TestApproximateDecayWithDecExponentAboveInt64(t *testing.T) {
+	base := sdkmath.LegacyMustNewDecFromStr("0.75")
+	tail := keeper.ApproximateDecayWithDec(base, sdkmath.LegacyNewDec(keeper.MaxDecayYears))
+
+	for _, e := range []string{
+		"9223372036854775807",
+		"9223372036854775807.5",
+		"9223372036854775808",
+		"10000000000000000000",
+		"100000000000000000000000000000000000000",
+	} {
+		exp := sdkmath.LegacyMustNewDecFromStr(e)
+		require.NotPanics(t, func() {
+			require.Equal(t, tail.String(), keeper.ApproximateDecayWithDec(base, exp).String(), "exp=%s should give the tail factor", e)
+		}, "exp=%s", e)
+		require.NotPanics(t, func() {
+			want := sdkmath.LegacyOneDec().Quo(tail)
+			require.Equal(t, want.String(), keeper.ApproximateDecayWithDec(base, exp.Neg()).String(), "exp=-%s", e)
+		}, "exp=-%s", e)
+	}
+}
+
+// The factor must never go up as the chain gets older. With 6 second blocks
+// the last block of year 21 and the first block of year 22 are compared.
+func TestApproximateDecayWithDecNeverIncreases(t *testing.T) {
+	base := sdkmath.LegacyMustNewDecFromStr("0.75")
+	blocksPerYear := sdkmath.LegacyNewDec(5_256_000)
+
+	before := keeper.ApproximateDecayWithDec(base, sdkmath.LegacyNewDec(21*5_256_000-1).Quo(blocksPerYear))
+	after := keeper.ApproximateDecayWithDec(base, sdkmath.LegacyNewDec(21*5_256_000).Quo(blocksPerYear))
+	require.True(t, after.LTE(before), "decay factor went up from %s to %s", before, after)
+
+	prev := sdkmath.LegacyOneDec()
+	for h := int64(0); h <= 22*5_256_000; h += 131_400 {
+		cur := keeper.ApproximateDecayWithDec(base, sdkmath.LegacyNewDec(h).Quo(blocksPerYear))
+		require.True(t, cur.LTE(prev), "decay factor went up at height %d: %s -> %s", h, prev, cur)
+		prev = cur
+	}
 }

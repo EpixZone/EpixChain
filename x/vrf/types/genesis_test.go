@@ -104,6 +104,28 @@ func TestGenesisStateValidate(t *testing.T) {
 			expPass:   false,
 			expErrMsg: "invalid length 0",
 		},
+		{
+			name: "invalid - beacon is not hex",
+			genesis: types.GenesisState{
+				Params: types.DefaultParams(),
+				Beacons: []types.RandomBeacon{
+					{Height: 10, Beacon: strings.Repeat("zz", 32)},
+				},
+			},
+			expPass:   false,
+			expErrMsg: "beacon at height 10 is not hex",
+		},
+		{
+			name: "invalid - beacon at height 0",
+			genesis: types.GenesisState{
+				Params: types.DefaultParams(),
+				Beacons: []types.RandomBeacon{
+					{Height: 0, Beacon: validBeacon64},
+				},
+			},
+			expPass:   false,
+			expErrMsg: "beacon at height 0 is not allowed",
+		},
 	}
 
 	for _, tc := range tests {

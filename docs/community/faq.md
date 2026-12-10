@@ -43,10 +43,11 @@ EPIX is the native token of EpixChain with the following specifications:
 ### How does the emission schedule work?
 
 EpixChain uses a custom EpixMint module with:
-- **Year 1**: 10.527 billion EPIX minted
-- **Annual Reduction**: 25% each year
-- **Timeline**: 20 years to reach maximum supply
-- **Protection**: Hard cap prevents exceeding 42B EPIX
+- **Starting rate**: 10.527 billion EPIX per year at genesis. The rate falls a little every block, so about 9.21 billion EPIX is minted in year 1
+- **Annual Reduction**: 25% each year, for 20 years
+- **After year 20**: a constant tail emission of about 33.4 million EPIX per year
+- **Timeline**: about 36.75 billion EPIX exists after 20 years. The maximum supply is reached around year 177
+- **Protection**: Nothing is minted while the supply is at or above 42B EPIX
 
 ### Was there a fair launch?
 

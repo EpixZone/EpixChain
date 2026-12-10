@@ -24,7 +24,20 @@ func (k Keeper) Params(c context.Context, req *types.QueryParamsRequest) (*types
 	return &types.QueryParamsResponse{Params: params}, nil
 }
 
+// currentAnnualEmission returns the annual emission the chain is really
+// minting at: the schedule rate, limited to the room left under max supply.
+// It is zero once the supply has reached max supply, because the BeginBlocker
+// mints nothing then.
+func (k Keeper) currentAnnualEmission(ctx context.Context, params types.Params, currentSupply math.Int) math.Int {
+	if currentSupply.GTE(params.MaxSupply) {
+		return math.ZeroInt()
+	}
+
+	return math.MinInt(k.calculateCurrentAnnualEmissionRate(ctx, params), params.MaxSupply.Sub(currentSupply))
+}
+
 // Inflation returns the current inflation rate based on the current supply and annual mint amount.
+// The rate is a fraction of the supply: 0.25 means 25% per year.
 func (k Keeper) Inflation(c context.Context, req *types.QueryInflationRequest) (*types.QueryInflationResponse, error) {
 	if req == nil {
 		return nil, status.Error(codes.InvalidArgument, "invalid request")
@@ -39,8 +52,8 @@ func (k Keeper) Inflation(c context.Context, req *types.QueryInflationRequest) (
 	if currentSupply.Amount.IsZero() {
 		inflationRate = math.LegacyZeroDec()
 	} else {
-		// Get current annual emission rate using dynamic calculation
-		currentAnnualMintAmount := calculateCurrentAnnualEmissionRate(c, params)
+		// Get current annual emission rate, limited by the supply cap
+		currentAnnualMintAmount := k.currentAnnualEmission(c, params, currentSupply.Amount)
 		// Convert annual mint amount to LegacyDec for division
 		annualMintDec := math.LegacyNewDecFromInt(currentAnnualMintAmount)
 		currentSupplyDec := math.LegacyNewDecFromInt(currentSupply.Amount)
@@ -52,16 +65,19 @@ func (k Keeper) Inflation(c context.Context, req *types.QueryInflationRequest) (
 	}, nil
 }
 
-// AnnualProvisions returns the current annual provisions (same as annual mint amount for epixmint).
+// AnnualProvisions returns the current annual provisions: the annual emission
+// rate of the schedule at this height, limited to the room left under max
+// supply.
 func (k Keeper) AnnualProvisions(c context.Context, req *types.QueryAnnualProvisionsRequest) (*types.QueryAnnualProvisionsResponse, error) {
 	if req == nil {
 		return nil, status.Error(codes.InvalidArgument, "invalid request")
 	}
 
 	params := k.GetParams(c)
+	currentSupply := k.bankKeeper.GetSupply(c, params.MintDenom)
 
-	// Get current annual emission rate using dynamic calculation
-	currentAnnualProvisions := calculateCurrentAnnualEmissionRate(c, params)
+	// Get current annual emission rate, limited by the supply cap
+	currentAnnualProvisions := k.currentAnnualEmission(c, params, currentSupply.Amount)
 
 	return &types.QueryAnnualProvisionsResponse{
 		AnnualProvisions: currentAnnualProvisions,
@@ -82,7 +98,7 @@ func (k Keeper) CurrentSupply(c context.Context, req *types.QueryCurrentSupplyRe
 	}, nil
 }
 
-// MaxSupply returns the maximum supply that can ever be minted.
+// MaxSupply returns the ceiling on the total supply of the mint denomination.
 func (k Keeper) MaxSupply(c context.Context, req *types.QueryMaxSupplyRequest) (*types.QueryMaxSupplyResponse, error) {
 	if req == nil {
 		return nil, status.Error(codes.InvalidArgument, "invalid request")

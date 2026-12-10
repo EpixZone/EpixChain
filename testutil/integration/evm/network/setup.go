@@ -480,7 +480,13 @@ func setDefaultMintGenesisState(cosmosEVMApp evm.EvmApp, genesisState testutil.G
 func setDefaultEpixMintGenesisState(cosmosEVMApp evm.EvmApp, genesisState testutil.GenesisState) testutil.GenesisState {
 	epixmintGen := epixminttypes.DefaultGenesisState()
 	epixmintGen.Params.MintDenom = testconstants.ExampleAttoDenom
-	epixmintGen.Params.InitialAnnualMintAmount = sdkmath.ZeroInt()
+	// 1 aepix per year rounds down to nothing per block. Zero itself is not a
+	// valid param value.
+	epixmintGen.Params.InitialAnnualMintAmount = sdkmath.OneInt()
+	// Upstream-shaped staking tests create validators with a self-delegation
+	// of 1, so the network minimum is relaxed to 1 here. Tests of the minimum
+	// itself pass the production default via CustomGenesisState.
+	epixmintGen.Params.MinValidatorSelfDelegation = sdkmath.OneInt()
 	genesisState[epixminttypes.ModuleName] = cosmosEVMApp.AppCodec().MustMarshalJSON(epixmintGen)
 	return genesisState
 }

@@ -102,7 +102,7 @@ Modular blockchain framework providing core functionality:
 
 **EpixMint Module**
 - Dynamic token emission with exponential decay
-- Block-time aware minting calculations
+- Fixed mint per block, derived from the `block_time_seconds` parameter
 - Maximum supply protection (42B EPIX cap)
 - Governance-controlled parameters
 

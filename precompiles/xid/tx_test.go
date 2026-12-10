@@ -16,6 +16,7 @@ import (
 
 	"github.com/cosmos/evm/precompiles/xid"
 	evmtypes "github.com/cosmos/evm/x/vm/types"
+	xidmodule "github.com/cosmos/evm/x/xid"
 	"github.com/cosmos/evm/x/xid/keeper"
 	"github.com/cosmos/evm/x/xid/types"
 
@@ -183,12 +184,47 @@ func (s *TxTestSuite) TestSetDNSRecord_RejectsInvalidRecords() {
 }
 
 func (s *TxTestSuite) TestDeleteDNSRecord_RequiresExistingRecord() {
+	setupLogs := len(s.stateDB.logs)
 	err := s.call(xid.DeleteDNSRecordMethod, "alice", "epix", uint16(types.DNSRecordTypeA))
 	s.Require().ErrorContains(err, "not found")
-	s.Require().Empty(s.stateDB.logs[1:], "no DNSRecordDeleted log for a missing record")
+	s.Require().Len(s.stateDB.logs, setupLogs, "no DNSRecordDeleted log for a missing record")
 
+	// Type 0 is not refused as such: there is just no such record.
 	err = s.call(xid.DeleteDNSRecordMethod, "alice", "epix", uint16(0))
-	s.Require().ErrorIs(err, types.ErrInvalidDNSRecord)
+	s.Require().ErrorContains(err, "record type 0 not found")
+	s.Require().Len(s.stateDB.logs, setupLogs)
+}
+
+// The precompile of v0.7.5 stored a DNS record of type 0 and an identity
+// with an empty address without a check. The owner must still be able to
+// delete, unlink and remove such records.
+func (s *TxTestSuite) TestRecordsOfTheOldPrecompile_CanBeRemoved() {
+	// Write the records the way v0.7.5 stored them. The import path does not
+	// validate the identity fields.
+	s.keeper.SetDNSRecordEntry(s.ctx, "epix", "alice", types.DNSRecord{RecordType: 0, Value: "x"})
+	s.Require().NoError(s.keeper.ImportLinkedIdentityEntry(s.ctx, "epix", "alice", types.LinkedIdentity{Address: "", Active: true}))
+	s.keeper.UpdateDomainInTree(s.ctx, "epix", "alice")
+	s.Require().Len(s.keeper.GetAllDNSRecords(s.ctx, "epix", "alice"), 1)
+	s.Require().Equal(1, s.keeper.CountLinkedIdentities(s.ctx, "epix", "alice"))
+
+	s.Require().NoError(s.call(xid.DeleteDNSRecordMethod, "alice", "epix", uint16(0)))
+	s.Require().Empty(s.keeper.GetAllDNSRecords(s.ctx, "epix", "alice"))
+
+	s.Require().NoError(s.call(xid.UnlinkIdentityMethod, "alice", "epix", ""))
+	identity, found := s.keeper.GetLinkedIdentityEntry(s.ctx, "epix", "alice", "")
+	s.Require().True(found)
+	s.Require().False(identity.Active)
+
+	s.Require().NoError(s.call(xid.RemoveIdentityMethod, "alice", "epix", ""))
+	s.Require().Zero(s.keeper.CountLinkedIdentities(s.ctx, "epix", "alice"))
+	s.requireProofFolds("alice")
+
+	// Linking an empty address is still refused.
+	err := s.call(xid.LinkIdentityMethod, "alice", "epix", "", "label", "")
+	s.Require().ErrorIs(err, types.ErrInvalidIdentity)
+
+	// The state without the records exports as a valid genesis.
+	s.Require().NoError(xidmodule.ExportGenesis(s.ctx, s.keeper).Validate())
 }
 
 func (s *TxTestSuite) TestTransferName_RejectsZeroAddressAndSelf() {
@@ -206,6 +242,31 @@ func (s *TxTestSuite) TestLinkIdentity_RejectsEmptyAddress() {
 	err := s.call(xid.LinkIdentityMethod, "alice", "epix", "", "label", "")
 	s.Require().ErrorIs(err, types.ErrInvalidIdentity)
 	s.Require().Empty(s.keeper.GetAllLinkedIdentities(s.ctx, "epix", "alice"))
+}
+
+// EVM calldata can carry any bytes in a string argument. A string that is not
+// valid UTF-8 would be rewritten when the record is stored as JSON, so the
+// write methods refuse it, as the Cosmos messages do.
+func (s *TxTestSuite) TestWriteMethods_RejectInvalidUTF8() {
+	setupLogs := len(s.stateDB.logs)
+	err := s.call(xid.LinkIdentityMethod, "alice", "epix", "epix1x\xff", "label", "")
+	s.Require().ErrorIs(err, types.ErrInvalidIdentity)
+	err = s.call(xid.LinkIdentityMethod, "alice", "epix", "epix1x", "l\xffabel", "")
+	s.Require().ErrorIs(err, types.ErrInvalidIdentity)
+	s.Require().Empty(s.keeper.GetAllLinkedIdentities(s.ctx, "epix", "alice"))
+
+	err = s.call(xid.UpdateProfileMethod, "alice", "epix", "avatar", "bio\xff")
+	s.Require().ErrorIs(err, types.ErrInvalidProfile)
+	err = s.call(xid.UpdateProfileMethod, "alice", "epix", "avatar\xff", "bio")
+	s.Require().ErrorIs(err, types.ErrInvalidProfile)
+	_, found := s.keeper.GetProfileRecord(s.ctx, "epix", "alice")
+	s.Require().False(found)
+
+	err = s.call(xid.SetDNSRecordMethod, "alice", "epix", uint16(types.DNSRecordTypeTXT), "v=\xff", uint32(300))
+	s.Require().ErrorIs(err, types.ErrInvalidDNSRecord)
+	s.Require().Empty(s.keeper.GetAllDNSRecords(s.ctx, "epix", "alice"))
+
+	s.Require().Len(s.stateDB.logs, setupLogs, "only the logs from the setup")
 }
 
 func (s *TxTestSuite) TestLinkIdentity_SetsTheRlnCommitment() {
@@ -255,8 +316,9 @@ func (s *TxTestSuite) TestUnlinkIdentity_RejectsAlreadyUnlinked() {
 	again, _ := s.keeper.GetLinkedIdentityEntry(s.ctx, "epix", "alice", "epix1identity")
 	s.Require().Equal(first.RevokedAt, again.RevokedAt, "a second unlink must not rewrite RevokedAt")
 
+	// An empty address is not refused as such: there is just no such record.
 	err = s.call(xid.UnlinkIdentityMethod, "alice", "epix", "")
-	s.Require().ErrorIs(err, types.ErrInvalidIdentity)
+	s.Require().ErrorContains(err, "not found")
 }
 
 func (s *TxTestSuite) TestAttestStateDigest_RejectsMalformedInput() {
@@ -317,6 +379,84 @@ func (s *TxTestSuite) TestQueries_NormalizeNameCase() {
 	out, err := method.Outputs.Unpack(bz)
 	s.Require().NoError(err)
 	s.Require().Equal(s.caller, out[0].(common.Address))
+}
+
+// reverseResolve of an address without a primary name returns the first name
+// in its owner index and reads only that one, so the gas a calling contract
+// pays does not grow with the number of names the address holds.
+func (s *TxTestSuite) TestReverseResolve_FallbackGasDoesNotGrowWithNameCount() {
+	reverse := func() (string, uint64) {
+		method := s.p.Methods[xid.ReverseResolveMethod]
+		ctx := s.ctx.WithGasMeter(storetypes.NewInfiniteGasMeter())
+		bz, err := s.p.ReverseResolve(ctx, &method, []interface{}{s.caller})
+		s.Require().NoError(err)
+		out, err := method.Outputs.Unpack(bz)
+		s.Require().NoError(err)
+		s.Require().Equal("epix", out[1].(string))
+
+		bech32Method := s.p.Methods[xid.ReverseResolveBech32Method]
+		bz, err = s.p.ReverseResolveBech32(s.ctx, &bech32Method, []interface{}{s.owner.String()})
+		s.Require().NoError(err)
+		bech32Out, err := bech32Method.Outputs.Unpack(bz)
+		s.Require().NoError(err)
+		s.Require().Equal(out[0], bech32Out[0])
+		return out[0].(string), ctx.GasMeter().GasConsumed()
+	}
+
+	// alice.epix is the primary name from the setup. Without a primary name
+	// the first name of the index is returned.
+	s.keeper.DeletePrimaryNameEntry(s.ctx, s.owner)
+	name, few := reverse()
+	s.Require().Equal("alice", name)
+
+	for i := 0; i < 40; i++ {
+		s.Require().NoError(s.call(xid.RegisterMethod, fmt.Sprintf("more%03d", i), "epix"))
+	}
+	// The first of these registrations became the primary name.
+	s.keeper.DeletePrimaryNameEntry(s.ctx, s.owner)
+	name, many := reverse()
+	s.Require().Equal("alice", name)
+	s.Require().Equal(few, many)
+}
+
+// reverseResolveBech32 takes any bech32 address. The owner index is keyed by
+// 20 bytes of the owner, so an address of another length used to resolve to
+// the name of the 20-byte account that shares those bytes.
+func (s *TxTestSuite) TestReverseResolveBech32_OnlyTheExactOwner() {
+	resolve := func(address string) (string, string) {
+		method := s.p.Methods[xid.ReverseResolveBech32Method]
+		bz, err := s.p.ReverseResolveBech32(s.ctx, &method, []interface{}{address})
+		s.Require().NoError(err)
+		out, err := method.Outputs.Unpack(bz)
+		s.Require().NoError(err)
+		return out[0].(string), out[1].(string)
+	}
+
+	// s.owner (20 bytes) owns alice.epix.
+	name, tld := resolve(s.owner.String())
+	s.Require().Equal("alice", name)
+	s.Require().Equal("epix", tld)
+
+	// A 32-byte address that starts with the owner's bytes owns nothing.
+	long := sdk.AccAddress(append(append([]byte{}, s.owner.Bytes()...), []byte("twelve_bytes")...))
+	name, tld = resolve(long.String())
+	s.Require().Empty(name)
+	s.Require().Empty(tld)
+
+	// A 12-byte address is padded with zeros to a 20-byte account that owns
+	// a name.
+	s.caller = common.HexToAddress("0x0000000000000000aabbccddeeff00112233aabb")
+	s.Require().NoError(s.call(xid.RegisterMethod, "padded", "epix"))
+	name, _ = resolve(sdk.AccAddress(s.caller.Bytes()).String())
+	s.Require().Equal("padded", name)
+	name, tld = resolve(sdk.AccAddress(s.caller.Bytes()[8:]).String())
+	s.Require().Empty(name)
+	s.Require().Empty(tld)
+
+	// The primary name of the owner is untouched by the lookups above.
+	_, primary, found := s.keeper.GetPrimaryNameEntry(s.ctx, s.owner)
+	s.Require().True(found)
+	s.Require().Equal("alice", primary)
 }
 
 func (s *TxTestSuite) TestRegister_EmitsNormalizedName() {

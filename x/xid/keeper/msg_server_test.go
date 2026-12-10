@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/suite"
 
+	"github.com/cosmos/evm/x/xid"
 	"github.com/cosmos/evm/x/xid/keeper"
 	"github.com/cosmos/evm/x/xid/types"
 
@@ -135,6 +136,18 @@ func (s *MsgServerTestSuite) TestOwnerWrites_AcceptMixedCaseName() {
 	identity := types.LinkedIdentity{Address: "epix1identity", Label: "l"}
 	_, err = s.keeper.LinkIdentity(s.ctx, &types.MsgLinkIdentity{Owner: s.alice.String(), Name: "Alice", Tld: "epix", Identity: identity})
 	s.Require().NoError(err)
+
+	rln := &types.MsgSetRlnCommitment{Owner: s.alice.String(), Name: "Alice", Tld: "EPIX", Address: "epix1identity", Commitment: commitment("7")}
+	s.Require().NoError(rln.ValidateBasic())
+	_, err = s.keeper.SetRlnCommitment(s.ctx, rln)
+	s.Require().NoError(err)
+	linked, found := s.keeper.GetLinkedIdentityEntry(s.ctx, "epix", "alice", "epix1identity")
+	s.Require().True(found)
+	s.Require().Equal(commitment("7"), linked.RlnCommitment)
+	_, found = s.keeper.GetLeafIndex(s.ctx, "EPIX", "Alice")
+	s.Require().False(found, "no leaf may be created for the non-canonical spelling")
+	s.requireProvable("alice", "epix")
+
 	_, err = s.keeper.UnlinkIdentity(s.ctx, &types.MsgUnlinkIdentity{Owner: s.alice.String(), Name: "Alice", Tld: "epix", Address: "epix1identity"})
 	s.Require().NoError(err)
 
@@ -159,5 +172,112 @@ func (s *MsgServerTestSuite) TestCreateTLD_StoresLowercase() {
 
 	// The new TLD is usable for registration, which always lowercases the TLD.
 	_, err = s.keeper.RegisterName(s.ctx, &types.MsgRegisterName{Owner: s.alice.String(), Name: "alice", Tld: "XYZ"})
+	s.Require().NoError(err)
+}
+
+// The DNS record key holds 16 bits of the record type. A delete with a
+// larger type used to be cut to those bits and remove the record of another
+// type (65537 removed the A record, type 1).
+func (s *MsgServerTestSuite) TestDeleteDNSRecord_RefusesTypeAbove16Bits() {
+	record := types.DNSRecord{RecordType: types.DNSRecordTypeA, Value: "1.2.3.4", Ttl: 300}
+	_, err := s.keeper.SetDNSRecord(s.ctx, &types.MsgSetDNSRecord{Owner: s.alice.String(), Name: "first", Tld: "epix", Record: record})
+	s.Require().NoError(err)
+
+	for _, recordType := range []uint32{65536 + types.DNSRecordTypeA, 65536} {
+		msg := &types.MsgDeleteDNSRecord{Owner: s.alice.String(), Name: "first", Tld: "epix", RecordType: recordType}
+		s.Require().ErrorIs(msg.ValidateBasic(), types.ErrInvalidDNSRecord, "type %d", recordType)
+		// The handler refuses it too, for callers that skip ValidateBasic.
+		_, err = s.keeper.DeleteDNSRecord(s.ctx, msg)
+		s.Require().ErrorIs(err, types.ErrInvalidDNSRecord, "type %d", recordType)
+	}
+	_, found := s.keeper.GetDNSRecordEntry(s.ctx, "epix", "first", types.DNSRecordTypeA)
+	s.Require().True(found, "the A record must still be there")
+
+	// A type outside the supported set can still be deleted, so a record an
+	// earlier binary accepted through the precompile is not stuck.
+	s.keeper.SetDNSRecordEntry(s.ctx, "epix", "first", types.DNSRecord{RecordType: 99, Value: "old"})
+	msg := &types.MsgDeleteDNSRecord{Owner: s.alice.String(), Name: "first", Tld: "epix", RecordType: 99}
+	s.Require().NoError(msg.ValidateBasic())
+	_, err = s.keeper.DeleteDNSRecord(s.ctx, msg)
+	s.Require().NoError(err)
+
+	msg.RecordType = types.DNSRecordTypeA
+	s.Require().NoError(msg.ValidateBasic())
+	_, err = s.keeper.DeleteDNSRecord(s.ctx, msg)
+	s.Require().NoError(err)
+	s.Require().Empty(s.keeper.GetAllDNSRecords(s.ctx, "epix", "first"))
+}
+
+// The precompile of v0.7.5 stored a DNS record of type 0 and an identity
+// with an empty address without a check. The owner must still be able to
+// delete, unlink and remove such records with the Cosmos messages.
+func (s *MsgServerTestSuite) TestRecordsOfTheOldPrecompile_CanBeRemoved() {
+	// Write the records the way v0.7.5 stored them. The import path does not
+	// validate the identity fields.
+	s.keeper.SetDNSRecordEntry(s.ctx, "epix", "first", types.DNSRecord{RecordType: 0, Value: "x"})
+	s.Require().NoError(s.keeper.ImportLinkedIdentityEntry(s.ctx, "epix", "first", types.LinkedIdentity{Address: "", Active: true}))
+	s.keeper.UpdateDomainInTree(s.ctx, "epix", "first")
+	s.Require().Len(s.keeper.GetAllDNSRecords(s.ctx, "epix", "first"), 1)
+	s.Require().Equal(1, s.keeper.CountLinkedIdentities(s.ctx, "epix", "first"))
+
+	deleteMsg := &types.MsgDeleteDNSRecord{Owner: s.alice.String(), Name: "first", Tld: "epix", RecordType: 0}
+	s.Require().NoError(deleteMsg.ValidateBasic())
+	_, err := s.keeper.DeleteDNSRecord(s.ctx, deleteMsg)
+	s.Require().NoError(err)
+	s.Require().Empty(s.keeper.GetAllDNSRecords(s.ctx, "epix", "first"))
+	// With the record gone the same message reports that there is none.
+	_, err = s.keeper.DeleteDNSRecord(s.ctx, deleteMsg)
+	s.Require().ErrorIs(err, types.ErrDNSRecordNotFound)
+
+	unlinkMsg := &types.MsgUnlinkIdentity{Owner: s.alice.String(), Name: "first", Tld: "epix", Address: ""}
+	s.Require().NoError(unlinkMsg.ValidateBasic())
+	_, err = s.keeper.UnlinkIdentity(s.ctx, unlinkMsg)
+	s.Require().NoError(err)
+	identity, found := s.keeper.GetLinkedIdentityEntry(s.ctx, "epix", "first", "")
+	s.Require().True(found)
+	s.Require().False(identity.Active)
+
+	removeMsg := &types.MsgRemoveIdentity{Owner: s.alice.String(), Name: "first", Tld: "epix", Address: ""}
+	s.Require().NoError(removeMsg.ValidateBasic())
+	_, err = s.keeper.RemoveIdentity(s.ctx, removeMsg)
+	s.Require().NoError(err)
+	s.Require().Zero(s.keeper.CountLinkedIdentities(s.ctx, "epix", "first"))
+	_, err = s.keeper.RemoveIdentity(s.ctx, removeMsg)
+	s.Require().ErrorIs(err, types.ErrIdentityNotFound)
+	s.requireProvable("first", "epix")
+
+	// Linking an empty address and setting a record of type 0 are still refused.
+	linkMsg := &types.MsgLinkIdentity{Owner: s.alice.String(), Name: "first", Tld: "epix", Identity: types.LinkedIdentity{Address: "", Label: "label"}}
+	s.Require().ErrorIs(linkMsg.ValidateBasic(), types.ErrInvalidIdentity)
+	setMsg := &types.MsgSetDNSRecord{Owner: s.alice.String(), Name: "first", Tld: "epix", Record: types.DNSRecord{RecordType: 0, Value: "x", Ttl: 300}}
+	s.Require().ErrorIs(setMsg.ValidateBasic(), types.ErrInvalidDNSRecord)
+
+	// The state without the records exports as a valid genesis.
+	s.Require().NoError(xid.ExportGenesis(s.ctx, s.keeper).Validate())
+}
+
+// A param update with name lengths above the 64 character limit of a name is
+// refused. A min_name_length above it used to be stored, and from then on
+// every registration failed.
+func (s *MsgServerTestSuite) TestUpdateParams_RefusesNameLengthsAboveTheNameLimit() {
+	authority := authtypes.NewModuleAddress("gov").String()
+	before := s.keeper.GetParams(s.ctx)
+
+	for _, params := range []types.Params{
+		{FeeDenom: before.FeeDenom, MinNameLength: 100, MaxNameLength: 100},
+		{FeeDenom: before.FeeDenom, MinNameLength: 1, MaxNameLength: types.MaxNameLabelLength + 1},
+	} {
+		_, err := s.keeper.UpdateParams(s.ctx, &types.MsgUpdateParams{Authority: authority, Params: params})
+		s.Require().ErrorContains(err, "max name length")
+		s.Require().Equal(before, s.keeper.GetParams(s.ctx))
+	}
+	_, err := s.keeper.RegisterName(s.ctx, &types.MsgRegisterName{Owner: s.alice.String(), Name: "second", Tld: "epix"})
+	s.Require().NoError(err)
+
+	// The limit itself is accepted.
+	_, err = s.keeper.UpdateParams(s.ctx, &types.MsgUpdateParams{
+		Authority: authority,
+		Params:    types.Params{FeeDenom: before.FeeDenom, MinNameLength: 2, MaxNameLength: types.MaxNameLabelLength},
+	})
 	s.Require().NoError(err)
 }

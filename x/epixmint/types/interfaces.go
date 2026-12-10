@@ -3,6 +3,7 @@ package types
 import (
 	"context"
 
+	corestore "cosmossdk.io/core/store"
 	"cosmossdk.io/math"
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
@@ -30,6 +31,9 @@ type DistributionKeeper interface {
 
 // StakingKeeper defines the expected staking keeper interface
 type StakingKeeper interface {
-	GetAllValidators(ctx context.Context) (validators []stakingtypes.Validator, err error)
+	// LastValidatorsIterator iterates over the validators that were in the
+	// bonded set at the end of the last block. The caller must close it.
+	LastValidatorsIterator(ctx context.Context) (corestore.Iterator, error)
+	GetValidator(ctx context.Context, addr sdk.ValAddress) (stakingtypes.Validator, error)
 	BondedRatio(ctx context.Context) (ratio math.LegacyDec, err error)
 }

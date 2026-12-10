@@ -255,6 +255,14 @@ if [[ $overwrite == "y" || $overwrite == "Y" ]]; then
 
   jq '.consensus.params.block.max_gas="10000000"' "$GENESIS" >"$TMP_GENESIS" && mv "$TMP_GENESIS" "$GENESIS"
 
+  # The network minimum validator self-delegation (1,000,000 tokens by
+  # default) applies to every way of creating a validator. A test run that
+  # creates validators with a small stake sets
+  # MIN_VALIDATOR_SELF_DELEGATION to lower it for this local chain.
+  if [[ -n "$MIN_VALIDATOR_SELF_DELEGATION" ]]; then
+    jq --arg v "$MIN_VALIDATOR_SELF_DELEGATION" '.app_state["epixmint"]["params"]["min_validator_self_delegation"]=$v' "$GENESIS" >"$TMP_GENESIS" && mv "$TMP_GENESIS" "$GENESIS"
+  fi
+
   # Change proposal periods
   sed -i.bak 's/"max_deposit_period": "172800s"/"max_deposit_period": "30s"/g' "$GENESIS"
   sed -i.bak 's/"voting_period": "172800s"/"voting_period": "30s"/g' "$GENESIS"

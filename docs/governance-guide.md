@@ -32,51 +32,54 @@ The EpixMint module controls token emission with the following parameters:
 | Parameter | Type | Description | Current Default |
 |-----------|------|-------------|-----------------|
 | `mint_denom` | string | Token denomination | "aepix" |
-| `initial_annual_mint_amount` | string | Starting emission amount | 10.527B EPIX |
+| `initial_annual_mint_amount` | string | Annual emission rate at the start of the schedule | 10.527B EPIX |
 | `annual_reduction_rate` | string | Annual reduction percentage | 0.25 (25%) |
-| `block_time_seconds` | uint64 | Expected block time | 6 seconds |
-| `max_supply` | string | Maximum total supply | 42B EPIX |
+| `block_time_seconds` | uint64 | Expected block time, used to work out the blocks per year | 6 seconds |
+| `max_supply` | string | Ceiling on the total supply. Nothing is minted while the supply is at or above it | 42B EPIX |
 | `community_pool_rate` | string | Community pool allocation | 0.02 (2%) |
 | `staking_rewards_rate` | string | Staking rewards allocation | 0.98 (98%) |
+| `min_validator_self_delegation` | string | Minimum self-delegation to create a validator | 1,000,000 EPIX |
 
 ### Parameter Format Notes
 
 - Amounts are in extended precision (multiply by 10^18)
 - Rates are decimal strings (e.g., "0.25" for 25%)
-- All parameters must be included in proposals
+- All eight parameters must be included in every proposal. `MsgUpdateParams` replaces the whole parameter set, and a parameter left out of the JSON is read as zero.
+- The chain rejects a proposal where `initial_annual_mint_amount`, `max_supply`, `min_validator_self_delegation` or `block_time_seconds` is zero, where `initial_annual_mint_amount` is larger than `max_supply`, or where `mint_denom` differs from the current one.
+- Zero is a valid value for `annual_reduction_rate` (no decay) and `community_pool_rate`, so the chain cannot tell when one of these was left out. Check them by hand before you submit.
+- Copy the current values from `epixd query epixmint params` and change only the fields you mean to change.
 
-### How EpixMint Automatically Adjusts
+### How Block Time Affects Emission
 
-The EpixMint module is **"block-time aware"** - it automatically adjusts token emission when block times change. Here's how it works in simple terms:
+EpixMint mints a fixed amount per block. It does not look at block timestamps and does not measure how fast blocks are really made. The only input is the `block_time_seconds` parameter.
 
-#### 1. **Dynamic Block Time Detection**
-- The system monitors actual block production times (not just the configured parameter)
-- It calculates the average time between the last 100 blocks
-- For new chains (under 100 blocks), it uses the configured `block_time_seconds` parameter
-
-#### 2. **Automatic Emission Adjustment**
-When you change the `block_time_seconds` parameter through governance:
-
-**Example: Changing from 6 seconds to 2 seconds**
-- **Before**: 6-second blocks = 5,256,000 blocks per year
-- **After**: 2-second blocks = 15,768,000 blocks per year (3x more blocks)
-- **Result**: Each block mints 3x fewer tokens to maintain the same annual emission
-
-#### 3. **The Math Behind It**
+#### 1. **The Math**
 ```
-Annual Emission = 10.527B EPIX (year 1)
-Blocks Per Year = 31,536,000 seconds ÷ block_time_seconds
-Tokens Per Block = Annual Emission ÷ Blocks Per Year
+Blocks Per Year  = 31,536,000 seconds ÷ block_time_seconds
+Years Elapsed    = blocks made so far ÷ Blocks Per Year
+Annual Rate      = initial_annual_mint_amount × (1 - annual_reduction_rate)^Years Elapsed
+Tokens Per Block = Annual Rate ÷ Blocks Per Year
 
+At the genesis rate of 10.527B EPIX per year:
 6-second blocks: 10.527B ÷ 5,256,000 = ~2,002 EPIX per block
 2-second blocks: 10.527B ÷ 15,768,000 = ~667 EPIX per block
 ```
 
-#### 4. **Why This Matters**
-- **Consistent Economics**: Annual emission stays the same regardless of block time
-- **No Manual Intervention**: Changes happen automatically when governance updates block time
-- **Smooth Transition**: No disruption to the tokenomics schedule
-- **Future-Proof**: Works with any block time (1-60 seconds)
+The rate falls a little with every block, for 20 schedule years. After that it stays at about 33.4M EPIX per year until `max_supply` is reached.
+
+#### 2. **What a `block_time_seconds` Change Does**
+
+**Example: Changing from 6 seconds to 2 seconds**
+- **Before**: 5,256,000 blocks per year
+- **After**: 15,768,000 blocks per year (3x more blocks)
+- **Result**: Each block mints a third of what it minted before, so the annual rate is the same right before and right after the change
+
+The change does not move the chain along the schedule. When the parameter changes, the module stores the years elapsed at that height (the emission anchor) and counts the blocks after it with the new blocks per year. This applies from v0.7.6. Before v0.7.6 a change would have recounted all past blocks with the new block time and moved the chain to a different point of the decay curve.
+
+#### 3. **What It Does Not Do**
+- It does not follow the real block time. If validators make blocks faster or slower than `block_time_seconds` says, the chain mints more or less per real year by the same ratio, and the yearly reductions arrive earlier or later.
+- Changing `block_time_seconds` does not change how fast blocks are made. That is set by the validators' consensus settings (`timeout_commit`). Change both together: agree on the new block time with validators, and set `block_time_seconds` to match.
+- The chain accepts any value from 1 to 31,536,000. A value that does not match the real block time, for example 6000 typed for 6, makes every block mint 1000 times less or more than intended. Check the value before voting.
 
 ## Creating a Governance Proposal
 
@@ -97,7 +100,8 @@ Create a JSON file with the following structure:
         "block_time_seconds": 6,
         "max_supply": "42000000000000000000000000000",
         "community_pool_rate": "0.020000000000000000",
-        "staking_rewards_rate": "0.980000000000000000"
+        "staking_rewards_rate": "0.980000000000000000",
+        "min_validator_self_delegation": "1000000000000000000000000"
       }
     }
   ],
@@ -112,7 +116,7 @@ Create a JSON file with the following structure:
 
 - **@type**: Must be `/epixmint.v1.MsgUpdateParams`
 - **authority**: Governance module address (fixed)
-- **params**: All EpixMint parameters (all required)
+- **params**: All eight EpixMint parameters. Copy the ones you do not want to change from `epixd query epixmint params`.
 - **deposit**: Minimum 10,000 EPIX in extended precision
 - **title**: Clear, descriptive title
 - **summary**: Detailed explanation of changes
@@ -221,7 +225,7 @@ epixd query gov tally <proposal-id> --chain-id <chain-id>
 
 ## Example: Changing Block Time
 
-Here's a complete example of changing the block time from 6 seconds to 2 seconds:
+Here is a complete example of changing `block_time_seconds` from 6 to 2. It only changes how much is minted per block. Validators change the real block time in their node settings.
 
 ### 1. Create Proposal File
 
@@ -240,14 +244,15 @@ Save as `docs/block-time-proposal.json`:
         "block_time_seconds": 2,
         "max_supply": "42000000000000000000000000000",
         "community_pool_rate": "0.020000000000000000",
-        "staking_rewards_rate": "0.980000000000000000"
+        "staking_rewards_rate": "0.980000000000000000",
+        "min_validator_self_delegation": "1000000000000000000000000"
       }
     }
   ],
   "metadata": "Update Block Time to 2 Seconds",
   "deposit": "10000000000000000000000aepix",
   "title": "Update Block Time to 2 Seconds",
-  "summary": "Reduce block time from 6 seconds to 2 seconds to improve transaction throughput and user experience."
+  "summary": "Set block_time_seconds to 2 so the emission per block matches the new 2 second block time that validators are moving to."
 }
 ```
 

@@ -125,8 +125,9 @@ func (s *TxTestSuite) TestRemoveIdentity() {
 	err = s.call(xid.RemoveIdentityMethod, "alice", "epix", "epix1missing")
 	s.Require().ErrorIs(err, types.ErrIdentityNotFound)
 
+	// An empty address is not refused as such: there is just no such record.
 	err = s.call(xid.RemoveIdentityMethod, "alice", "epix", "")
-	s.Require().ErrorIs(err, types.ErrInvalidIdentity)
+	s.Require().ErrorIs(err, types.ErrIdentityNotFound)
 
 	s.Require().NoError(s.call(xid.UnlinkIdentityMethod, "alice", "epix", "epix1phone"))
 
@@ -213,4 +214,83 @@ func (s *TxTestSuite) TestLinkIdentity_GasAtTheCap() {
 
 	err := s.call(xid.LinkIdentityMethod, "alice", "epix", "epix1qyoneover", "a device label", "")
 	s.Require().ErrorIs(err, types.ErrTooManyLinkedIdentities)
+}
+
+// transferName revokes the name's active identities and logs each one as
+// unlinkIdentity would, followed by the new (empty) content root and the
+// primary name the caller lost. The cap of
+// 32 records bounds the work: this measures the KV gas of the largest case,
+// every record active, with an address and a label of the maximum length and
+// an RLN commitment.
+func (s *TxTestSuite) TestTransferName_RevokesIdentitiesAndGasAtTheCap() {
+	transferGas := func(name string) uint64 {
+		base := s.ctx
+		s.ctx = base.WithGasMeter(storetypes.NewInfiniteGasMeter())
+		s.Require().NoError(s.call(xid.TransferNameMethod, name, "epix", common.HexToAddress("0x2222222222222222222222222222222222222222")))
+		used := s.ctx.GasMeter().GasConsumed()
+		s.ctx = base
+		return used
+	}
+
+	s.Require().NoError(s.call(xid.RegisterMethod, "plain", "epix"))
+	plain := transferGas("plain")
+
+	addresses := make([]string, 0, types.MaxLinkedIdentitiesPerName)
+	for i := 0; i < types.MaxLinkedIdentitiesPerName; i++ {
+		address := fmt.Sprintf("epix1qyidentity%02d", i) + strings.Repeat("x", types.MaxIdentityAddressLength-17)
+		label := strings.Repeat("l", types.MaxIdentityLabelLength)
+		// The 32 little-endian bytes of the field element i+1.
+		rln := fmt.Sprintf("%02x", i+1) + strings.Repeat("0", 62)
+		s.Require().NoError(s.call(xid.LinkIdentityMethod, "alice", "epix", address, label, rln))
+		addresses = append(addresses, address)
+	}
+	logs := len(s.stateDB.logs)
+	full := transferGas("alice")
+	s.T().Logf("transferName KV gas: %d without identities, %d with %d active identities of the maximum size",
+		plain, full, types.MaxLinkedIdentitiesPerName)
+	s.Require().Less(full, uint64(2_000_000), "a transfer at the identity cap should stay far below the per-tx gas cap")
+
+	// NameTransferred, one IdentityUnlinked per identity, ContentRootUpdated,
+	// and PrimaryNameSet with an empty name for the caller, whose primary
+	// name this was. The new owner already has one ("plain").
+	newLogs := s.stateDB.logs[logs:]
+	s.Require().Len(newLogs, 1+types.MaxLinkedIdentitiesPerName+2)
+	primarySet := s.p.Events[xid.EventPrimaryNameSet]
+	cleared := newLogs[len(newLogs)-1]
+	s.Require().Equal(primarySet.ID, cleared.Topics[0])
+	s.Require().Equal(common.BytesToHash(s.caller.Bytes()), cleared.Topics[1])
+	clearedVals, err := primarySet.Inputs.NonIndexed().Unpack(cleared.Data)
+	s.Require().NoError(err)
+	s.Require().Equal([]interface{}{"", ""}, clearedVals)
+	newLogs = newLogs[:len(newLogs)-1]
+	s.Require().Equal(s.p.Events[xid.EventNameTransferred].ID, newLogs[0].Topics[0])
+	unlinked := s.p.Events[xid.EventIdentityUnlinked]
+	var logged []string
+	for _, l := range newLogs[1 : len(newLogs)-1] {
+		s.Require().Equal(unlinked.ID, l.Topics[0])
+		vals, err := unlinked.Inputs.NonIndexed().Unpack(l.Data)
+		s.Require().NoError(err)
+		s.Require().Equal("alice", vals[0])
+		s.Require().Equal("epix", vals[1])
+		logged = append(logged, vals[2].(string))
+	}
+	s.Require().ElementsMatch(addresses, logged)
+	rootUpdated := s.p.Events[xid.EventContentRootUpdated]
+	last := newLogs[len(newLogs)-1]
+	s.Require().Equal(rootUpdated.ID, last.Topics[0])
+	vals, err := rootUpdated.Inputs.NonIndexed().Unpack(last.Data)
+	s.Require().NoError(err)
+	s.Require().Equal("", vals[2])
+
+	// Every record is revoked, the roster is empty, and the proof still folds.
+	for _, identity := range s.keeper.GetAllLinkedIdentities(s.ctx, "epix", "alice") {
+		s.Require().False(identity.Active)
+		s.Require().Empty(identity.RlnCommitment)
+	}
+	roster, err := s.keeper.RlnRoster(s.ctx, &types.QueryRlnRosterRequest{})
+	s.Require().NoError(err)
+	s.Require().Empty(roster.Entries)
+	s.requireProofFolds("alice")
+	record, _ := s.keeper.GetNameRecord(s.ctx, "epix", "alice")
+	s.Require().NotEqual(s.owner.String(), record.Owner)
 }

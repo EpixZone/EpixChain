@@ -10,12 +10,13 @@
         "block_time_seconds": 2,
         "max_supply": "42000000000000000000000000000",
         "community_pool_rate": "0.020000000000000000",
-        "staking_rewards_rate": "0.980000000000000000"
+        "staking_rewards_rate": "0.980000000000000000",
+        "min_validator_self_delegation": "1000000000000000000000000"
       }
     }
   ],
   "metadata": "Update Block Time to 2 Seconds",
   "deposit": "10000000000000000000aepix",
   "title": "Update Block Time to 2 Seconds",
-  "summary": "Update the block time parameter from 6 seconds to 2 seconds to improve transaction throughput and user experience. This change updates the epixmint module's block_time_seconds parameter which is used for calculating blocks per year in the minting algorithm."
+  "summary": "Set the epixmint block_time_seconds parameter from 6 to 2. The parameter gives the number of blocks per year, so each block then mints a third of what it mints now and the annual emission rate stays the same. It does not change how fast blocks are made: validators set that in their node configuration. All eight parameters are listed because the proposal replaces the whole set."
 }

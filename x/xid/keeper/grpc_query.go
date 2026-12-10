@@ -58,13 +58,14 @@ func (k Keeper) ReverseResolve(goCtx context.Context, req *types.QueryReverseRes
 		k.DeletePrimaryNameEntry(ctx, addr)
 	}
 
-	// Fall back to first name from owner index
-	names := k.GetNamesByOwnerAddr(ctx, addr)
-	if len(names) == 0 {
+	// Fall back to first name from owner index. Only that one record is
+	// read, however many names the address holds.
+	first, found := k.GetFirstNameByOwnerAddr(ctx, addr)
+	if !found {
 		return &types.QueryReverseResolveResponse{}, nil
 	}
 
-	return &types.QueryReverseResolveResponse{PrimaryName: &names[0]}, nil
+	return &types.QueryReverseResolveResponse{PrimaryName: &first}, nil
 }
 
 // GetProfile returns the profile for a name
@@ -200,7 +201,10 @@ func (k Keeper) ListAllNames(goCtx context.Context, req *types.QueryListAllNames
 }
 
 // RlnRoster lists the RLN roster: every active linked identity's commitment,
-// in commitment order, paginated like ListAllNames.
+// in commitment order, paginated like ListAllNames. There is no stored count
+// of roster entries, and counting them would walk the whole roster on every
+// request, so count_total is not honored: pagination.total stays 0. Page
+// through the roster with next_key.
 func (k Keeper) RlnRoster(goCtx context.Context, req *types.QueryRlnRosterRequest) (*types.QueryRlnRosterResponse, error) {
 	if req == nil {
 		return nil, errorsmod.Wrap(types.ErrInvalidRlnCommitment, "empty request")
@@ -212,6 +216,7 @@ func (k Keeper) RlnRoster(goCtx context.Context, req *types.QueryRlnRosterReques
 	} else if pageReq.Limit == 0 || pageReq.Limit > maxPageSize {
 		pageReq.Limit = maxPageSize
 	}
+	pageReq.CountTotal = false
 	store := prefix.NewStore(ctx.KVStore(k.storeKey), types.RlnCommitmentPrefix())
 	var entries []types.RlnRosterEntry
 	pageRes, err := query.Paginate(store, pageReq, func(key, value []byte) error {
@@ -370,9 +375,17 @@ func (k Keeper) QueryStateSnapshot(goCtx context.Context, req *types.QueryStateS
 		pageReq.Limit = maxPageSize
 	}
 
+	// Disable CountTotal in Paginate, which would walk every name to count
+	// them. The stored counter gives the total instead, as in ListAllNames.
+	wantTotal := pageReq.CountTotal
+	pageReq.CountTotal = false
+
 	names, pageRes, err := k.GetAllNamesPaginated(ctx, pageReq)
 	if err != nil {
 		return nil, err
+	}
+	if wantTotal {
+		pageRes.Total = k.GetGlobalNameCount(ctx)
 	}
 
 	var domains []types.DomainSnapshot

@@ -62,9 +62,8 @@ func (app *EVMD) configureEVMMempool(appOpts servertypes.AppOptions, logger log.
 
 	// set handlers and the mempool. Capture the EVM PrepareProposal so the xID
 	// vote-extension wrapper (registerAttestationHandlers) can delegate to it.
-	// ProcessProposal is intentionally not set here, unlike upstream: the xID
-	// wrapper injects ExtendedCommitInfo as tx[0], which is not an sdk.Tx, so a
-	// tx-verifying ProcessProposal would reject vote-extension proposals.
+	// The tx-verifying ProcessProposal of the proposal handler is intentionally
+	// not set, unlike upstream: see processProposalWithVoteExts for the reason.
 	app.evmPrepareProposal = proposalHandler.PrepareProposalHandler()
 	app.SetPrepareProposal(app.evmPrepareProposal)
 	app.SetInsertTxHandler(insertTxHandler)

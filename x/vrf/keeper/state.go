@@ -60,14 +60,17 @@ func (k Keeper) GetLatestHeight(ctx sdk.Context) (uint64, bool) {
 	return binary.BigEndian.Uint64(bz), true
 }
 
-// PruneBeaconsBelow removes all beacons below the given height
+// PruneBeaconsBelow removes beacons below the given height, oldest first. One
+// call removes at most types.MaxPrunedBeaconsPerBlock of them, so the work
+// done in a single block stays bounded. What is left is removed by the calls
+// of the following blocks.
 func (k Keeper) PruneBeaconsBelow(ctx sdk.Context, minHeight uint64) {
 	store := ctx.KVStore(k.storeKey)
 	iterator := store.Iterator(types.KeyPrefixBeacon, types.BeaconKey(minHeight))
 	defer iterator.Close()
 
 	keysToDelete := [][]byte{}
-	for ; iterator.Valid(); iterator.Next() {
+	for ; iterator.Valid() && len(keysToDelete) < types.MaxPrunedBeaconsPerBlock; iterator.Next() {
 		keysToDelete = append(keysToDelete, append([]byte{}, iterator.Key()...))
 	}
 

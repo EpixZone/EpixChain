@@ -72,13 +72,14 @@ func (p Precompile) ReverseResolve(
 		}
 	}
 
-	// Fall back to first name from owner index
-	names := p.xidKeeper.GetNamesByOwnerAddr(ctx, ownerAddr)
-	if len(names) == 0 {
+	// Fall back to first name from owner index. Only that one record is
+	// read, so the gas does not grow with the number of names the address holds.
+	first, found := p.xidKeeper.GetFirstNameByOwnerAddr(ctx, ownerAddr)
+	if !found {
 		return method.Outputs.Pack("", "")
 	}
 
-	return method.Outputs.Pack(names[0].Name, names[0].Tld)
+	return method.Outputs.Pack(first.Name, first.Tld)
 }
 
 // GetPrimaryName handles the getPrimaryName(owner) view function.
@@ -297,13 +298,14 @@ func (p Precompile) ReverseResolveBech32(
 		}
 	}
 
-	// Fall back to first name from owner index
-	names := p.xidKeeper.GetNamesByOwnerAddr(ctx, ownerAddr)
-	if len(names) == 0 {
+	// Fall back to first name from owner index. Only that one record is
+	// read, so the gas does not grow with the number of names the address holds.
+	first, found := p.xidKeeper.GetFirstNameByOwnerAddr(ctx, ownerAddr)
+	if !found {
 		return method.Outputs.Pack("", "")
 	}
 
-	return method.Outputs.Pack(names[0].Name, names[0].Tld)
+	return method.Outputs.Pack(first.Name, first.Tld)
 }
 
 // GetStateDigest handles the getStateDigest() view function.

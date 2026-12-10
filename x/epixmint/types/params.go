@@ -70,6 +70,15 @@ func (p Params) Validate() error {
 		return err
 	}
 
+	// The yearly emission can never be larger than the whole supply cap. This
+	// catches extra digits typed into initial_annual_mint_amount.
+	if p.InitialAnnualMintAmount.GT(p.MaxSupply) {
+		return fmt.Errorf(
+			"initial annual mint amount (%s) cannot exceed max supply (%s)",
+			p.InitialAnnualMintAmount, p.MaxSupply,
+		)
+	}
+
 	// Validate that distribution rates sum to exactly 1.0
 	totalRate := p.CommunityPoolRate.Add(p.StakingRewardsRate)
 	if !totalRate.Equal(math.LegacyOneDec()) {
@@ -101,8 +110,10 @@ func validateInitialAnnualMintAmount(i interface{}) error {
 		return fmt.Errorf("initial annual mint amount cannot be nil")
 	}
 
-	if v.IsNegative() {
-		return fmt.Errorf("initial annual mint amount cannot be negative: %s", v)
+	// Zero is what a field left out of a MsgUpdateParams arrives as, so it is
+	// rejected. Use 1 to switch emission off: it rounds to nothing per block.
+	if !v.IsPositive() {
+		return fmt.Errorf("initial annual mint amount must be positive: %s", v)
 	}
 
 	return nil
@@ -156,8 +167,10 @@ func validateMaxSupply(i interface{}) error {
 		return fmt.Errorf("max supply cannot be nil")
 	}
 
-	if v.IsNegative() {
-		return fmt.Errorf("max supply cannot be negative: %s", v)
+	// Zero is what a field left out of a MsgUpdateParams arrives as, so it is
+	// rejected.
+	if !v.IsPositive() {
+		return fmt.Errorf("max supply must be positive: %s", v)
 	}
 
 	return nil
@@ -215,8 +228,11 @@ func validateMinValidatorSelfDelegation(i interface{}) error {
 		return fmt.Errorf("min validator self delegation cannot be nil")
 	}
 
-	if v.IsNegative() {
-		return fmt.Errorf("min validator self delegation cannot be negative: %s", v)
+	// Zero is what a field left out of a MsgUpdateParams arrives as, so it is
+	// rejected. Use 1 for no real minimum: staking already requires a
+	// positive min_self_delegation.
+	if !v.IsPositive() {
+		return fmt.Errorf("min validator self delegation must be positive: %s", v)
 	}
 
 	return nil

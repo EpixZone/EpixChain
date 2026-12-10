@@ -12,5 +12,6 @@ const (
 
 // key prefixes for store
 var (
-	ParamsKey = []byte{0x01} // module parameters
+	ParamsKey         = []byte{0x01} // module parameters
+	EmissionAnchorKey = []byte{0x02} // emission schedule anchor, absent on a chain that never needed one
 )

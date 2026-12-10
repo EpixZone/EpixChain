@@ -16,6 +16,9 @@ import (
 // (lowercase) form and runs the ValidateBasic of the equivalent Cosmos Msg
 // before touching state, so the EVM path accepts exactly what the Cosmos tx
 // path accepts. Keep the two in step when adding a method or a Msg check.
+//
+// A write also emits the Cosmos events of the equivalent Msg, through the
+// same keeper functions the Msg server uses, next to its EVM log.
 
 // Register handles the register(name, tld) function.
 // The registration fee is deducted directly from the caller's bank balance
@@ -51,7 +54,8 @@ func (p Precompile) Register(
 
 	// Delegate to the keeper which handles validation, fee collection
 	// (SendCoinsFromAccountToModule), burning (BurnCoins), and storage.
-	if err := p.xidKeeper.RegisterNameRecord(ctx, callerAddr, tld, name); err != nil {
+	primarySet, err := p.xidKeeper.RegisterNameRecord(ctx, callerAddr, tld, name)
+	if err != nil {
 		return nil, err
 	}
 
@@ -63,6 +67,13 @@ func (p Precompile) Register(
 	// Emit EVM event
 	if err := p.EmitNameRegistered(ctx, stateDB, caller, name, tld); err != nil {
 		return nil, err
+	}
+	// A first name becomes the caller's primary name. Log it as
+	// setPrimaryName does.
+	if primarySet {
+		if err := p.EmitPrimaryNameSet(ctx, stateDB, caller, name, tld); err != nil {
+			return nil, err
+		}
 	}
 
 	return method.Outputs.Pack(true)
@@ -103,7 +114,8 @@ func (p Precompile) TransferName(
 		return nil, err
 	}
 
-	if err := p.xidKeeper.TransferNameRecord(ctx, callerAddr, newOwner, tld, name); err != nil {
+	transfer, err := p.xidKeeper.TransferNameRecord(ctx, callerAddr, newOwner, tld, name)
+	if err != nil {
 		return nil, err
 	}
 
@@ -112,6 +124,34 @@ func (p Precompile) TransferName(
 	// Emit EVM event
 	if err := p.EmitNameTransferred(ctx, stateDB, caller, newOwnerAddr, name, tld); err != nil {
 		return nil, err
+	}
+
+	// The transfer revoked the previous owner's active identities. Report
+	// each one as unlinkIdentity does, so a client that follows the logs sees
+	// the same result as one that reads the state.
+	for _, identityAddress := range transfer.RevokedIdentities {
+		if err := p.EmitIdentityUnlinked(ctx, stateDB, name, tld, identityAddress); err != nil {
+			return nil, err
+		}
+	}
+	if len(transfer.RevokedIdentities) > 0 {
+		if err := p.EmitContentRootUpdated(ctx, stateDB, name, tld, transfer.ContentRoot); err != nil {
+			return nil, err
+		}
+	}
+
+	// The primary name follows the ownership. A name that was the caller's
+	// primary name is logged as cleared, with an empty name and TLD, which is
+	// what getPrimaryName returns for the caller from here on.
+	if transfer.PrimaryCleared {
+		if err := p.EmitPrimaryNameSet(ctx, stateDB, caller, "", ""); err != nil {
+			return nil, err
+		}
+	}
+	if transfer.PrimarySet {
+		if err := p.EmitPrimaryNameSet(ctx, stateDB, newOwnerAddr, name, tld); err != nil {
+			return nil, err
+		}
 	}
 
 	return method.Outputs.Pack(true)
@@ -168,9 +208,16 @@ func (p Precompile) UpdateProfile(
 		return nil, fmt.Errorf("caller is not the owner of %s.%s", name, tld)
 	}
 
+	// The method carries the avatar and the bio only. Metadata, which only
+	// MsgUpdateProfile can set, stays as stored.
+	if stored, found := p.xidKeeper.GetProfileRecord(ctx, tld, name); found {
+		profile.Metadata = stored.Metadata
+	}
+
 	p.xidKeeper.SetProfileRecord(ctx, tld, name, profile)
 
 	p.xidKeeper.UpdateDomainInTree(ctx, tld, name)
+	p.xidKeeper.EmitProfileUpdatedEvent(ctx, tld, name, callerAddr.String())
 
 	// Emit EVM event
 	if err := p.EmitProfileUpdated(ctx, stateDB, caller, name, tld); err != nil {
@@ -239,6 +286,7 @@ func (p Precompile) SetDNSRecord(
 	p.xidKeeper.SetDNSRecordEntry(ctx, tld, name, dnsRecord)
 
 	p.xidKeeper.UpdateDomainInTree(ctx, tld, name)
+	p.xidKeeper.EmitDNSRecordSetEvent(ctx, tld, name, dnsRecord)
 
 	// Emit EVM event
 	if err := p.EmitDNSRecordSet(ctx, stateDB, name, tld, recordType, value); err != nil {
@@ -299,6 +347,7 @@ func (p Precompile) DeleteDNSRecord(
 	p.xidKeeper.DeleteDNSRecordEntry(ctx, tld, name, uint32(recordType))
 
 	p.xidKeeper.UpdateDomainInTree(ctx, tld, name)
+	p.xidKeeper.EmitDNSRecordDeletedEvent(ctx, tld, name, uint32(recordType))
 
 	// Emit EVM event
 	if err := p.EmitDNSRecordDeleted(ctx, stateDB, name, tld, recordType); err != nil {
@@ -372,6 +421,7 @@ func (p Precompile) LinkIdentity(
 
 	newRoot := p.xidKeeper.RecomputeAndStoreContentRoot(ctx, tld, name)
 	p.xidKeeper.UpdateDomainInTree(ctx, tld, name)
+	p.xidKeeper.EmitIdentityLinkedEvents(ctx, tld, name, identity, newRoot)
 
 	if err := p.EmitIdentityLinked(ctx, stateDB, name, tld, identityAddress, label); err != nil {
 		return nil, err
@@ -442,6 +492,10 @@ func (p Precompile) UnlinkIdentity(
 
 	newRoot := p.xidKeeper.RecomputeAndStoreContentRoot(ctx, tld, name)
 	p.xidKeeper.UpdateDomainInTree(ctx, tld, name)
+	// The event names the address as stored. A record linked before v0.7.6
+	// can have an address that is not valid UTF-8 in calldata, which is
+	// stored in its JSON form.
+	p.xidKeeper.EmitIdentitiesUnlinkedEvents(ctx, tld, name, []string{existing.Address}, newRoot)
 
 	if err := p.EmitIdentityUnlinked(ctx, stateDB, name, tld, identityAddress); err != nil {
 		return nil, err
@@ -499,9 +553,9 @@ func (p Precompile) RemoveIdentity(
 		return nil, fmt.Errorf("caller is not the owner of %s.%s", name, tld)
 	}
 
-	// Checks that the record exists and is revoked, deletes it and calls
-	// UpdateDomainInTree(ctx, tld, name), as the Cosmos MsgRemoveIdentity
-	// handler does.
+	// Checks that the record exists and is revoked, deletes it, calls
+	// UpdateDomainInTree(ctx, tld, name) and emits xid_identity_removed, as
+	// the Cosmos MsgRemoveIdentity handler does.
 	if err := p.xidKeeper.RemoveLinkedIdentityEntry(ctx, tld, name, identityAddress); err != nil {
 		return nil, err
 	}
@@ -546,6 +600,7 @@ func (p Precompile) AttestStateDigest(
 		return nil, err
 	}
 
+	// Stores the attestation and emits xid_attestation_submitted
 	if err := p.xidKeeper.SubmitAttestation(ctx, msg); err != nil {
 		return nil, err
 	}
@@ -593,6 +648,7 @@ func (p Precompile) SetPrimaryName(
 	}
 
 	p.xidKeeper.SetPrimaryNameEntry(ctx, callerAddr, tld, name)
+	p.xidKeeper.EmitPrimaryNameSetEvent(ctx, callerAddr, tld, name)
 
 	// Emit EVM event
 	if err := p.EmitPrimaryNameSet(ctx, stateDB, caller, name, tld); err != nil {

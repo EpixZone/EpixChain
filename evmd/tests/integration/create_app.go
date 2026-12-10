@@ -100,7 +100,13 @@ func SetupEvmd() (ibctesting.TestingApp, map[string]json.RawMessage) {
 	// faster than they spend it, producing a negative-coin panic).
 	epixmintGen := epixminttypes.DefaultGenesisState()
 	epixmintGen.Params.MintDenom = constants.ExampleAttoDenom
-	epixmintGen.Params.InitialAnnualMintAmount = math.ZeroInt()
+	// 1 aepix per year rounds down to nothing per block. Zero itself is not a
+	// valid param value.
+	epixmintGen.Params.InitialAnnualMintAmount = math.OneInt()
+	// Upstream-shaped staking tests create validators with a self-delegation
+	// of 1, so the network minimum is relaxed to 1 here. Tests of the minimum
+	// itself pass the production default via CustomGenesisState.
+	epixmintGen.Params.MinValidatorSelfDelegation = math.OneInt()
 	genesisState[epixminttypes.ModuleName] = app.AppCodec().MustMarshalJSON(epixmintGen)
 
 	return app, genesisState

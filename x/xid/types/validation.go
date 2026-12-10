@@ -6,7 +6,26 @@ import (
 	"math/big"
 	"regexp"
 	"strings"
+	"unicode/utf8"
+
+	errortypes "github.com/cosmos/cosmos-sdk/types/errors"
 )
+
+// OwnerAddressLength is the byte length of an address that can own a name.
+// The owner index, owner count and primary name keys hold exactly this many
+// address bytes.
+const OwnerAddressLength = 20
+
+// ValidateOwnerAddress checks that an address can own a name. Bech32 decoding
+// accepts addresses of up to 255 bytes, but the owner keys keep 20 bytes: a
+// longer owner would be indexed under the 20-byte address its first bytes
+// spell, and a shorter one under a zero-padded address.
+func ValidateOwnerAddress(addr []byte) error {
+	if len(addr) != OwnerAddressLength {
+		return errortypes.ErrInvalidAddress.Wrapf("a name owner address must be %d bytes, got %d", OwnerAddressLength, len(addr))
+	}
+	return nil
+}
 
 // nameRegex matches lowercase alphanumeric names with hyphens (no leading/trailing hyphens)
 var nameRegex = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?$`)
@@ -27,13 +46,19 @@ func NormalizeTLD(tld string) string {
 	return strings.ToLower(tld)
 }
 
+// MaxNameLabelLength is the longest name label any message accepts, in
+// characters. The max_name_length param can only narrow it: a param above it
+// would have no effect, and a min_name_length above it would refuse every
+// registration.
+const MaxNameLabelLength = 64
+
 // ValidateName checks that a name label is valid
 func ValidateName(name string) error {
 	if len(name) == 0 {
 		return ErrInvalidName.Wrap("name cannot be empty")
 	}
-	if len(name) > 64 {
-		return ErrInvalidName.Wrap("name exceeds maximum length of 64 characters")
+	if len(name) > MaxNameLabelLength {
+		return ErrInvalidName.Wrapf("name exceeds maximum length of %d characters", MaxNameLabelLength)
 	}
 	name = strings.ToLower(name)
 	if !nameRegex.MatchString(name) {
@@ -103,6 +128,23 @@ func ValidateDNSRecordType(rt uint32) error {
 	return nil
 }
 
+// MaxDNSRecordType is the largest record type the DNS record key can hold:
+// the key keeps 16 bits of the type.
+const MaxDNSRecordType uint32 = 65535
+
+// ValidateStoredDNSRecordType checks a record type that names an existing
+// record, as in a delete. It does not require a supported type, so a record
+// of a type that is no longer (or was never) in the supported set can still
+// be deleted. That includes type 0, which the precompile of v0.7.5 stored
+// without a check. It does require the type to fit the record key: a larger
+// value would be cut to 16 bits and name the record of another type.
+func ValidateStoredDNSRecordType(rt uint32) error {
+	if rt > MaxDNSRecordType {
+		return ErrInvalidDNSRecord.Wrapf("record type %d is above the maximum of %d", rt, MaxDNSRecordType)
+	}
+	return nil
+}
+
 const (
 	// MaxDNSTTL is the maximum allowed TTL (7 days).
 	MaxDNSTTL uint32 = 604800
@@ -111,6 +153,21 @@ const (
 	// MaxDNSValueLength is the maximum length of a DNS record value.
 	MaxDNSValueLength = 1024
 )
+
+// ValidateDNSValue checks a DNS record value: not empty, within the size
+// limit, and valid UTF-8 so the stored JSON holds exactly the text sent.
+func ValidateDNSValue(value string) error {
+	if value == "" {
+		return ErrInvalidDNSRecord.Wrap("record value cannot be empty")
+	}
+	if len(value) > MaxDNSValueLength {
+		return ErrInvalidDNSRecord.Wrapf("record value exceeds maximum length of %d characters", MaxDNSValueLength)
+	}
+	if !utf8.ValidString(value) {
+		return ErrInvalidDNSRecord.Wrap("record value must be valid UTF-8")
+	}
+	return nil
+}
 
 // ValidateDNSTTL checks that a TTL is within acceptable bounds.
 // TTL=0 is allowed (means "use resolver default").
@@ -153,9 +210,22 @@ const (
 
 // ValidateLinkedIdentityFields checks the size limits of a linked identity's
 // address and label.
+//
+// Both must be valid UTF-8. Records are stored as JSON, and the JSON encoder
+// replaces every byte that is not valid UTF-8 with U+FFFD. The record key is
+// built from the address as given, so an address with such bytes was stored
+// under a key that the address in the record no longer leads to, and two
+// different addresses could be stored as the same string. The precompile
+// takes these strings from EVM calldata, which can hold any bytes.
 func ValidateLinkedIdentityFields(address, label string) error {
 	if address == "" {
 		return ErrInvalidIdentity.Wrap("identity address cannot be empty")
+	}
+	if !utf8.ValidString(address) {
+		return ErrInvalidIdentity.Wrap("identity address must be valid UTF-8")
+	}
+	if !utf8.ValidString(label) {
+		return ErrInvalidIdentity.Wrap("identity label must be valid UTF-8")
 	}
 	if len(address) > MaxIdentityAddressLength {
 		return ErrInvalidIdentity.Wrapf("identity address is too long: %d bytes, the maximum is %d", len(address), MaxIdentityAddressLength)
@@ -175,8 +245,15 @@ const (
 	MaxMetadataValueLength = 256
 )
 
-// ValidateProfile checks that a profile's fields are within size limits.
+// ValidateProfile checks that a profile's fields are within size limits and
+// valid UTF-8, so the stored JSON holds exactly the text that was sent.
 func ValidateProfile(profile Profile) error {
+	if !utf8.ValidString(profile.Avatar) {
+		return ErrInvalidProfile.Wrap("avatar must be valid UTF-8")
+	}
+	if !utf8.ValidString(profile.Bio) {
+		return ErrInvalidProfile.Wrap("bio must be valid UTF-8")
+	}
 	if len(profile.Avatar) > MaxAvatarLength {
 		return ErrInvalidProfile.Wrapf("avatar exceeds maximum length of %d characters", MaxAvatarLength)
 	}
@@ -195,6 +272,9 @@ func ValidateProfile(profile Profile) error {
 		}
 		if len(kv.Value) > MaxMetadataValueLength {
 			return ErrInvalidProfile.Wrapf("metadata entry %d: value exceeds maximum length of %d characters", i, MaxMetadataValueLength)
+		}
+		if !utf8.ValidString(kv.Key) || !utf8.ValidString(kv.Value) {
+			return ErrInvalidProfile.Wrapf("metadata entry %d: key and value must be valid UTF-8", i)
 		}
 	}
 	return nil

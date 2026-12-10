@@ -73,8 +73,14 @@ func writeErrorResponse(w http.ResponseWriter, status int, message string) {
 	json.NewEncoder(w).Encode(errorResp)
 }
 
+// bankSupplyProxyRoute matches only the two denominations the proxy serves.
+// Any other last segment, such as the "by_denom" of the standard
+// /cosmos/bank/v1beta1/supply/by_denom?denom=... query, does not match and
+// goes on to the gRPC gateway, which is mounted on the same router after it.
+const bankSupplyProxyRoute = "/cosmos/bank/v1beta1/supply/{denom:aepix|epix}"
+
 // RegisterBankSupplyProxy registers the bank supply proxy routes
 func RegisterBankSupplyProxy(router *mux.Router, clientCtx client.Context) {
 	// Register the proxy handler for bank supply queries
-	router.HandleFunc("/cosmos/bank/v1beta1/supply/{denom}", BankSupplyProxyHandler(clientCtx)).Methods("GET")
+	router.HandleFunc(bankSupplyProxyRoute, BankSupplyProxyHandler(clientCtx)).Methods("GET")
 }

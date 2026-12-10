@@ -17,20 +17,47 @@ func InitGenesis(ctx sdk.Context, k keeper.Keeper, genState *types.GenesisState)
 		panic(err)
 	}
 
-	// Restore beacons from genesis
-	for _, beacon := range genState.Beacons {
-		k.SetBeacon(ctx, beacon)
+	// A beacon belongs to a block that already exists, so only beacons below
+	// the height the chain starts at are restored. A genesis file exported at
+	// one height and started at a lower one (a zero-height export, or an
+	// initial_height that was edited down) carries beacons at heights the new
+	// chain has not produced yet. Loading those would serve old, public values
+	// as the beacons of future blocks, so they are dropped.
+	//
+	// InitChain runs with block height 0 when initial_height is 1 and with
+	// initial_height otherwise.
+	startHeight := uint64(1)
+	if h := ctx.BlockHeight(); h > 1 {
+		startHeight = uint64(h)
 	}
 
-	// Set latest height to the highest beacon
-	if len(genState.Beacons) > 0 {
-		var maxHeight uint64
-		for _, beacon := range genState.Beacons {
-			if beacon.Height > maxHeight {
-				maxHeight = beacon.Height
-			}
+	var (
+		maxHeight uint64
+		restored  int
+	)
+	for _, beacon := range genState.Beacons {
+		if beacon.Height >= startHeight {
+			continue
 		}
+		k.SetBeacon(ctx, beacon)
+		restored++
+		if beacon.Height > maxHeight {
+			maxHeight = beacon.Height
+		}
+	}
+
+	// Set latest height to the highest restored beacon
+	if restored > 0 {
 		k.SetLatestHeight(ctx, maxHeight)
+	}
+
+	if dropped := len(genState.Beacons) - restored; dropped > 0 {
+		k.Logger(ctx).Info(
+			"dropped genesis beacons at or above the start height",
+			"dropped", dropped,
+			"restored", restored,
+			"start_height", startHeight,
+		)
 	}
 }
 

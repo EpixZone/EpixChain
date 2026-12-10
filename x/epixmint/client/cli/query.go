@@ -62,7 +62,7 @@ func GetParamsCmd() *cobra.Command {
 func GetInflationCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "inflation",
-		Short: "Query the current inflation rate",
+		Short: "Query the current inflation rate as a fraction of the supply (0.25 means 25% per year)",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			clientCtx, err := client.GetClientQueryContext(cmd)
@@ -90,7 +90,7 @@ func GetInflationCmd() *cobra.Command {
 func GetAnnualProvisionsCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "annual-provisions",
-		Short: "Query the current annual provisions",
+		Short: "Query the current annual provisions (the annual emission rate, limited to the room left under max supply)",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			clientCtx, err := client.GetClientQueryContext(cmd)
@@ -146,7 +146,7 @@ func GetCurrentSupplyCmd() *cobra.Command {
 func GetMaxSupplyCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "max-supply",
-		Short: "Query the maximum total supply that can ever be minted",
+		Short: "Query the maximum supply (the ceiling on the total supply of the mint denomination)",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			clientCtx, err := client.GetClientQueryContext(cmd)

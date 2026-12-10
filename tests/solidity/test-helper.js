@@ -326,7 +326,10 @@ function setupNetwork ({ runConfig, timeout }) {
     const osdProc = spawn(scriptPath, ['-y'], {
       cwd: rootDir,
       stdio: ['ignore', 'pipe', 'pipe'],  // <-- stdout/stderr streams
-      env: { ...process.env, CHAIN_ID: cosmosChainId }  // Pass CHAIN_ID to local_node.sh
+      // Pass CHAIN_ID to local_node.sh. The staking precompile tests create a
+      // validator with a self-delegation of 1 token, so the network minimum
+      // (1,000,000 tokens by default) is lowered for this local chain.
+      env: { ...process.env, CHAIN_ID: cosmosChainId, MIN_VALIDATOR_SELF_DELEGATION: '1' }
     })
 
     logger.info(`Starting epixd process... timeout: ${timeout}ms`)

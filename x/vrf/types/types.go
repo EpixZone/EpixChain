@@ -8,7 +8,10 @@ import (
 	proto "github.com/cosmos/gogoproto/proto"
 )
 
-// RandomBeacon represents a verifiable random beacon produced at a given block height
+// RandomBeacon is the beacon stored for one block height. It is a SHA-256
+// hash of public block header data chained to the previous beacon. It is not
+// the output of a verifiable random function: the block proposer and other
+// validators can influence it.
 type RandomBeacon struct {
 	Height    uint64 `protobuf:"varint,1,opt,name=height,proto3" json:"height,omitempty"`
 	Beacon    string `protobuf:"bytes,2,opt,name=beacon,proto3" json:"beacon,omitempty"`
@@ -151,6 +154,9 @@ func (m *RandomBeacon) Unmarshal(dAtA []byte) error {
 		preIndex := iNdEx
 		var wire uint64
 		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return fmt.Errorf("proto: integer overflow")
+			}
 			if iNdEx >= l {
 				return io.ErrUnexpectedEOF
 			}
@@ -163,6 +169,9 @@ func (m *RandomBeacon) Unmarshal(dAtA []byte) error {
 		}
 		fieldNum := int32(wire >> 3) //nolint:gosec // G115
 		wireType := int(wire & 0x7)
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
 		switch fieldNum {
 		case 1: // height
 			if wireType != 0 {
@@ -170,6 +179,9 @@ func (m *RandomBeacon) Unmarshal(dAtA []byte) error {
 			}
 			m.Height = 0
 			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return fmt.Errorf("proto: integer overflow")
+				}
 				if iNdEx >= l {
 					return io.ErrUnexpectedEOF
 				}
@@ -186,6 +198,9 @@ func (m *RandomBeacon) Unmarshal(dAtA []byte) error {
 			}
 			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return fmt.Errorf("proto: integer overflow")
+				}
 				if iNdEx >= l {
 					return io.ErrUnexpectedEOF
 				}
@@ -196,7 +211,16 @@ func (m *RandomBeacon) Unmarshal(dAtA []byte) error {
 					break
 				}
 			}
-			postIndex := iNdEx + int(stringLen) //nolint:gosec // G115
+			// A length above MaxInt64 turns negative here, and adding a
+			// huge length can wrap. Both must be rejected before slicing.
+			intStringLen := int(stringLen) //nolint:gosec // G115
+			if intStringLen < 0 {
+				return fmt.Errorf("proto: negative length found during unmarshaling")
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return fmt.Errorf("proto: negative length found during unmarshaling")
+			}
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
@@ -208,6 +232,9 @@ func (m *RandomBeacon) Unmarshal(dAtA []byte) error {
 			}
 			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return fmt.Errorf("proto: integer overflow")
+				}
 				if iNdEx >= l {
 					return io.ErrUnexpectedEOF
 				}
@@ -218,7 +245,16 @@ func (m *RandomBeacon) Unmarshal(dAtA []byte) error {
 					break
 				}
 			}
-			postIndex := iNdEx + int(stringLen) //nolint:gosec // G115
+			// A length above MaxInt64 turns negative here, and adding a
+			// huge length can wrap. Both must be rejected before slicing.
+			intStringLen := int(stringLen) //nolint:gosec // G115
+			if intStringLen < 0 {
+				return fmt.Errorf("proto: negative length found during unmarshaling")
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return fmt.Errorf("proto: negative length found during unmarshaling")
+			}
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
@@ -230,6 +266,9 @@ func (m *RandomBeacon) Unmarshal(dAtA []byte) error {
 			}
 			m.Timestamp = 0
 			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return fmt.Errorf("proto: integer overflow")
+				}
 				if iNdEx >= l {
 					return io.ErrUnexpectedEOF
 				}
@@ -367,6 +406,9 @@ func (m *Params) Unmarshal(dAtA []byte) error {
 		preIndex := iNdEx
 		var wire uint64
 		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return fmt.Errorf("proto: integer overflow")
+			}
 			if iNdEx >= l {
 				return io.ErrUnexpectedEOF
 			}
@@ -379,6 +421,9 @@ func (m *Params) Unmarshal(dAtA []byte) error {
 		}
 		fieldNum := int32(wire >> 3) //nolint:gosec // G115
 		wireType := int(wire & 0x7)
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
 		switch fieldNum {
 		case 1: // enabled
 			if wireType != 0 {
@@ -386,6 +431,9 @@ func (m *Params) Unmarshal(dAtA []byte) error {
 			}
 			var v int
 			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return fmt.Errorf("proto: integer overflow")
+				}
 				if iNdEx >= l {
 					return io.ErrUnexpectedEOF
 				}
@@ -403,6 +451,9 @@ func (m *Params) Unmarshal(dAtA []byte) error {
 			}
 			m.LookbackBlocks = 0
 			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return fmt.Errorf("proto: integer overflow")
+				}
 				if iNdEx >= l {
 					return io.ErrUnexpectedEOF
 				}
@@ -551,6 +602,9 @@ func (m *GenesisState) Unmarshal(dAtA []byte) error {
 		preIndex := iNdEx
 		var wire uint64
 		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return fmt.Errorf("proto: integer overflow")
+			}
 			if iNdEx >= l {
 				return io.ErrUnexpectedEOF
 			}
@@ -563,6 +617,9 @@ func (m *GenesisState) Unmarshal(dAtA []byte) error {
 		}
 		fieldNum := int32(wire >> 3) //nolint:gosec // G115
 		wireType := int(wire & 0x7)
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
 		switch fieldNum {
 		case 1: // params
 			if wireType != 2 {
@@ -570,6 +627,9 @@ func (m *GenesisState) Unmarshal(dAtA []byte) error {
 			}
 			var msglen int
 			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return fmt.Errorf("proto: integer overflow")
+				}
 				if iNdEx >= l {
 					return io.ErrUnexpectedEOF
 				}
@@ -584,6 +644,9 @@ func (m *GenesisState) Unmarshal(dAtA []byte) error {
 				return fmt.Errorf("proto: negative length found during unmarshaling")
 			}
 			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return fmt.Errorf("proto: negative length found during unmarshaling")
+			}
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
@@ -597,6 +660,9 @@ func (m *GenesisState) Unmarshal(dAtA []byte) error {
 			}
 			var msglen int
 			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return fmt.Errorf("proto: integer overflow")
+				}
 				if iNdEx >= l {
 					return io.ErrUnexpectedEOF
 				}
@@ -611,6 +677,9 @@ func (m *GenesisState) Unmarshal(dAtA []byte) error {
 				return fmt.Errorf("proto: negative length found during unmarshaling")
 			}
 			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return fmt.Errorf("proto: negative length found during unmarshaling")
+			}
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
@@ -663,6 +732,9 @@ func skipTypes(dAtA []byte) (n int, err error) {
 	for iNdEx < l {
 		var wire uint64
 		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return 0, fmt.Errorf("proto: integer overflow")
+			}
 			if iNdEx >= l {
 				return 0, io.ErrUnexpectedEOF
 			}
@@ -677,6 +749,9 @@ func skipTypes(dAtA []byte) (n int, err error) {
 		switch wireType {
 		case 0:
 			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return 0, fmt.Errorf("proto: integer overflow")
+				}
 				if iNdEx >= l {
 					return 0, io.ErrUnexpectedEOF
 				}
@@ -690,6 +765,9 @@ func skipTypes(dAtA []byte) (n int, err error) {
 		case 2:
 			var length int
 			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return 0, fmt.Errorf("proto: integer overflow")
+				}
 				if iNdEx >= l {
 					return 0, io.ErrUnexpectedEOF
 				}

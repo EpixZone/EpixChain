@@ -7,7 +7,7 @@ EpixChain is a specialized blockchain that combines the power of the Cosmos SDK 
 > Built on [Cosmos EVM](https://github.com/cosmos/evm) - a plug-and-play solution that adds EVM compatibility and customizability to Cosmos SDK chains. Cosmos EVM is used by Ondo, Mezo, Mantra, XRP sidechain, Telegram Application Chain (TAC), Stable, and others.
 ## 🌟 Key Features
 
-- **🔥 Dynamic Coin Emission**: Custom EpixMint module with 25% annual reduction reaching 42B EPIX max supply over 20 years
+- **🔥 Dynamic Coin Emission**: Custom EpixMint module with a 25% annual reduction for 20 years, a small constant tail emission after that and a 42B EPIX max supply
 - **⚡ EVM Compatibility**: Full Ethereum compatibility with native Cosmos SDK integration
 - **🌉 IBC Integration**: Seamless cross-chain transfers and interoperability
 - **💰 Native DeFi**: Built-in staking, governance, and wrapped token functionality
@@ -27,7 +27,7 @@ EpixChain is a specialized blockchain that combines the power of the Cosmos SDK 
 - **Display Denomination**: `epix`
 - **Decimals**: 18
 - **Maximum Supply**: 42,000,000,000 EPIX (42 billion)
-- **Initial Annual Emission**: 10.527 billion EPIX (Year 1)
+- **Initial Annual Emission Rate**: 10.527 billion EPIX per year at genesis (about 9.21 billion EPIX is minted in year 1, because the rate falls from the first block)
 - **Reduction Rate**: 25% annually
 
 ## 📋 Deployed Contracts
@@ -115,46 +115,53 @@ EpixChain features a custom minting module with dynamic coin emission:
 
 ### Emission Overview
 
-- **Initial Emission**: 10.527 billion EPIX in Year 1
-- **Annual Reduction**: 25% per year
-- **Target Timeline**: 20 years to reach maximum supply
+- **Initial Emission Rate**: 10.527 billion EPIX per year at genesis
+- **Annual Reduction**: 25% per year, applied a little every block
+- **Decay Period**: 20 years. About 36.7 billion EPIX is minted in that time
+- **Tail Emission**: about 33.4 million EPIX per year from year 20 on, until the maximum supply is reached (around year 177)
 - **Maximum Supply**: 42 billion EPIX total
-- **Block Time**: 6 seconds (configurable via governance)
+- **Block Time**: 6 seconds (the `block_time_seconds` parameter, set by governance)
 
 ### Emission Schedule
 
-| Year | Annual Emission | Cumulative Supply |
-|------|----------------|-------------------|
-| 1 | 10.527B EPIX | 10.527B EPIX |
-| 2 | 7.895B EPIX | 18.422B EPIX |
-| 5 | 3.331B EPIX | 32.156B EPIX |
-| 10 | 563M EPIX | 40.891B EPIX |
-| 20 | 16M EPIX | ~42B EPIX |
+The rate starts at 10.527B EPIX per year and falls from the first block, so each year mints less than the rate it starts with.
+
+| Year | Rate at start of year | Minted in the year | Cumulative supply |
+|------|----------------------|--------------------|-------------------|
+| 1 | 10.527B EPIX | 9.211B EPIX | 9.235B EPIX |
+| 2 | 7.895B EPIX | 6.908B EPIX | 16.143B EPIX |
+| 5 | 3.331B EPIX | 2.914B EPIX | 28.125B EPIX |
+| 10 | 790M EPIX | 692M EPIX | 34.793B EPIX |
+| 20 | 44.5M EPIX | 38.9M EPIX | 36.751B EPIX |
+| 21 and later | 33.4M EPIX | 33.4M EPIX | 42B EPIX around year 177 |
+
+Cumulative supply includes the 23,689,538 EPIX genesis supply. The years are schedule years of 31,536,000 / `block_time_seconds` blocks each (5,256,000 blocks at 6 seconds).
 
 ### Key Features
 
-- **Smooth Exponential Decay**: Continuous per-block reduction instead of annual steps
-- **Block-time Awareness**: Automatic adjustment for consensus changes
-- **Maximum Supply Protection**: Multiple safeguards prevent exceeding 42B EPIX
-- **Governance Control**: All parameters updatable via on-chain governance
+- **Smooth Decay**: The rate is reduced a little every block instead of in annual steps
+- **Emission per Block**: The amount per block is the annual rate divided by the number of blocks per year that `block_time_seconds` gives
+- **Maximum Supply Protection**: Nothing is minted while the supply is at or above 42B EPIX
+- **Governance Control**: All parameters except `mint_denom` can be changed by on-chain governance
 
-### 🔄 Automatic Block Time Adjustment
+### 🔄 Block Time and Emission
 
-EpixMint automatically adjusts coin emission when block times change - **no manual intervention required!**
+EpixMint mints a fixed amount per block. It does not measure how fast blocks are really made. It only uses the `block_time_seconds` parameter:
 
-**How it works:**
-- Monitors actual block production times (averages last 100 blocks)
-- Automatically recalculates EPIX per block to maintain annual emission targets
-- Seamlessly handles governance-driven block time changes
+- Blocks per year = 31,536,000 / `block_time_seconds`
+- EPIX per block = current annual rate / blocks per year
+- The position on the emission schedule advances by 1 / blocks per year with every block
 
-**Example: 6 seconds → 2 seconds**
+If blocks are really made faster or slower than `block_time_seconds` says, the chain mints more or less per real year by the same ratio, and the 25% reductions arrive earlier or later. Validators should keep `timeout_commit` at the agreed value, and governance should update `block_time_seconds` when the real block time changes.
+
+**Example: governance changes `block_time_seconds` from 6 to 2**
 ```
-Before: 6s blocks = 5.26M blocks/year → 2,002 EPIX per block
-After:  2s blocks = 15.8M blocks/year → 667 EPIX per block
-Result: Same 10.527B EPIX annual emission maintained
+Before: 6s blocks = 5.26M blocks/year → about 2,002 EPIX per block at the genesis rate
+After:  2s blocks = 15.8M blocks/year → about 667 EPIX per block at the genesis rate
+Result: the annual rate stays where it was at the time of the change
 ```
 
-This ensures a consistent emission schedule regardless of consensus parameter changes.
+The change does not move the chain along the schedule. The module stores the schedule position at the height of the change and counts the blocks after it with the new block time.
 
 ## 🏛️ Governance
 

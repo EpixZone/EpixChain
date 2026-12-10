@@ -214,13 +214,15 @@ sed -i 's/minimum-gas-prices = ""/minimum-gas-prices = "0.001aepix"/' ~/.epixd/c
 **Testnet:**
 ```bash
 # Request testnet tokens from faucet or community
-# Minimum required: 1 EPIX for self-delegation
+# Minimum required: the network minimum self-delegation, plus fees.
+# Check it with: epixd query epixmint params (min_validator_self_delegation)
 ```
 
 **Mainnet:**
 ```bash
 # Acquire EPIX tokens through exchanges or other means
-# Minimum required: 1 EPIX for self-delegation
+# Minimum required: 1,000,000 EPIX for self-delegation, plus fees.
+# The value is the min_validator_self_delegation param: epixd query epixmint params
 ```
 
 ### 2. Create Validator Transaction
@@ -233,7 +235,7 @@ epixd status | jq .SyncInfo.catching_up
 cat > validator.json << EOF
 {
   "pubkey": $(epixd comet show-validator --home ~/.epixd),
-  "amount": "1000000000000000000aepix",
+  "amount": "1000000000000000000000000aepix",
   "moniker": "$MONIKER",
   "identity": "",
   "website": "",
@@ -242,7 +244,7 @@ cat > validator.json << EOF
   "commission-rate": "0.05",
   "commission-max-rate": "0.20",
   "commission-max-change-rate": "0.01",
-  "min-self-delegation": "1000000000000000000"
+  "min-self-delegation": "1000000000000000000000000"
 }
 EOF
 
@@ -253,7 +255,13 @@ EOF
 # - security: Security contact email (optional)
 # - details: Description of your validator (max 280 characters)
 # - commission-rate: Your commission rate (0.05 = 5%)
-# - amount: Self-delegation amount (1000000000000000000aepix = 1 EPIX)
+# - amount: Self-delegation amount (1000000000000000000000000aepix = 1,000,000 EPIX)
+# - min-self-delegation: must be at least the network minimum (1,000,000 EPIX)
+#
+# Both amount and min-self-delegation must be at least the epixmint
+# min_validator_self_delegation param. The chain refuses a validator below it,
+# whether it is created with this command, through authz or through the EVM
+# staking precompile.
 
 # Create validator using JSON file
 epixd tx staking create-validator validator.json \
@@ -267,14 +275,14 @@ epixd tx staking create-validator validator.json \
 
 # Alternative: Create validator with inline flags (if JSON method doesn't work)
 # epixd tx staking create-validator \
-#   --amount=1000000000000000000aepix \
+#   --amount=1000000000000000000000000aepix \
 #   --pubkey=$(epixd comet show-validator --home ~/.epixd) \
 #   --moniker="$MONIKER" \
 #   --chain-id="$CHAIN_ID" \
 #   --commission-rate="0.05" \
 #   --commission-max-rate="0.20" \
 #   --commission-max-change-rate="0.01" \
-#   --min-self-delegation="1000000000000000000" \
+#   --min-self-delegation="1000000000000000000000000" \
 #   --gas="auto" \
 #   --gas-adjustment="1.2" \
 #   --gas-prices="0.001aepix" \
@@ -450,7 +458,7 @@ sudo systemctl stop epixd
 
 - **Unbonding Period**: 21 days
 - **Maximum Validators**: 100 (subject to governance)
-- **Minimum Self Delegation**: 1 EPIX
+- **Minimum Self Delegation**: 1,000,000 EPIX (the epixmint `min_validator_self_delegation` param, subject to governance)
 - **Slashing Parameters**:
   - Double Sign: 5%
   - Downtime: 0.01%

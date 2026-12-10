@@ -3,8 +3,11 @@ package vrf_test
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
+
+	cmtproto "github.com/cometbft/cometbft/proto/tendermint/types"
 
 	"github.com/cosmos/evm/x/vrf"
 	"github.com/cosmos/evm/x/vrf/keeper"
@@ -44,7 +47,8 @@ func TestInitGenesis_Default(t *testing.T) {
 
 func TestInitGenesis_WithBeacons(t *testing.T) {
 	k, _, testCtx := setupKeeper(t)
-	ctx := testCtx.Ctx
+	// the chain starts above every beacon in the genesis state
+	ctx := testCtx.Ctx.WithBlockHeight(1000)
 
 	beacon64 := strings.Repeat("ab", 32)
 	gs := &types.GenesisState{
@@ -71,7 +75,8 @@ func TestInitGenesis_WithBeacons(t *testing.T) {
 
 func TestInitGenesis_UnsortedBeacons(t *testing.T) {
 	k, _, testCtx := setupKeeper(t)
-	ctx := testCtx.Ctx
+	// the chain starts above every beacon in the genesis state
+	ctx := testCtx.Ctx.WithBlockHeight(1000)
 
 	beacon64 := strings.Repeat("ab", 32)
 	gs := &types.GenesisState{
@@ -106,7 +111,8 @@ func TestInitGenesis_InvalidPanics(t *testing.T) {
 
 func TestExportGenesis(t *testing.T) {
 	k, _, testCtx := setupKeeper(t)
-	ctx := testCtx.Ctx
+	// the chain starts above every beacon in the genesis state
+	ctx := testCtx.Ctx.WithBlockHeight(1000)
 
 	beacon64 := strings.Repeat("cd", 32)
 	gs := &types.GenesisState{
@@ -141,7 +147,8 @@ func TestExportGenesis_Empty(t *testing.T) {
 
 func TestInitExportRoundTrip(t *testing.T) {
 	k, _, testCtx := setupKeeper(t)
-	ctx := testCtx.Ctx
+	// the chain starts above every beacon in the genesis state
+	ctx := testCtx.Ctx.WithBlockHeight(1000)
 
 	beacon64 := strings.Repeat("ef", 32)
 	original := &types.GenesisState{
@@ -160,4 +167,102 @@ func TestInitExportRoundTrip(t *testing.T) {
 	require.Len(t, exported.Beacons, len(original.Beacons))
 	require.Equal(t, uint64(100), exported.Beacons[0].Height)
 	require.Equal(t, uint64(200), exported.Beacons[1].Height)
+}
+
+// exportAtHeight runs a chain for 300 blocks up to lastHeight and returns its
+// exported genesis state: the last 257 beacons.
+func exportAtHeight(t *testing.T, lastHeight int64) *types.GenesisState {
+	t.Helper()
+	k, _, testCtx := setupKeeper(t)
+	ctx := testCtx.Ctx
+	vrf.InitGenesis(ctx, k, types.DefaultGenesisState())
+	for h := lastHeight - 300; h <= lastHeight; h++ {
+		blockCtx := ctx.
+			WithBlockHeader(cmtproto.Header{Height: h, Time: time.Unix(h, 0)}).
+			WithHeaderHash([]byte{byte(h), byte(h >> 8), byte(h >> 16)}) //nolint:gosec // G115: the low bytes are what is wanted
+		require.NoError(t, k.EndBlock(blockCtx))
+	}
+	exported := vrf.ExportGenesis(ctx, k)
+	require.Len(t, exported.Beacons, 257)
+	require.Equal(t, uint64(lastHeight-256), exported.Beacons[0].Height) //nolint:gosec // G115
+	require.Equal(t, uint64(lastHeight), exported.Beacons[256].Height)   //nolint:gosec // G115
+	require.NoError(t, exported.Validate())
+	return exported
+}
+
+// A chain exported at a high height and started again at height 1 must not
+// keep the old beacons: their heights are in the future of the new chain.
+func TestInitGenesis_RestartAtHeightOneDropsBeacons(t *testing.T) {
+	const lastHeight = int64(5_000_000)
+	exported := exportAtHeight(t, lastHeight)
+
+	k, _, testCtx := setupKeeper(t)
+	// InitChain with initial_height 1 runs InitGenesis at block height 0.
+	ctx := testCtx.Ctx.WithBlockHeight(0)
+	vrf.InitGenesis(ctx, k, exported)
+
+	_, found := k.GetLatestHeight(ctx)
+	require.False(t, found, "no latest height before the first block")
+	_, found = k.GetLatestBeacon(ctx)
+	require.False(t, found)
+	require.Empty(t, vrf.ExportGenesis(ctx, k).Beacons)
+	require.Equal(t, exported.Params, k.GetParams(ctx), "params are still imported")
+
+	// The new chain builds its own beacons from height 1.
+	for h := int64(1); h <= 5; h++ {
+		blockCtx := ctx.
+			WithBlockHeader(cmtproto.Header{Height: h, Time: time.Unix(h, 0)}).
+			WithHeaderHash([]byte{byte(h), 0x99})
+		require.NoError(t, k.EndBlock(blockCtx))
+	}
+	latest, found := k.GetLatestBeacon(ctx)
+	require.True(t, found)
+	require.Equal(t, uint64(5), latest.Height)
+	for _, old := range exported.Beacons {
+		_, found := k.GetBeaconByHeight(ctx, old.Height)
+		require.False(t, found, "old beacon at future height %d must not be readable", old.Height)
+	}
+}
+
+// A normal export continues at the next height and keeps every beacon.
+func TestInitGenesis_RestartAtNextHeightKeepsBeacons(t *testing.T) {
+	const lastHeight = int64(5_000_000)
+	exported := exportAtHeight(t, lastHeight)
+
+	k, _, testCtx := setupKeeper(t)
+	// InitChain with initial_height above 1 runs InitGenesis at that height.
+	ctx := testCtx.Ctx.WithBlockHeight(lastHeight + 1)
+	vrf.InitGenesis(ctx, k, exported)
+
+	require.Equal(t, exported.Beacons, vrf.ExportGenesis(ctx, k).Beacons)
+	latest, found := k.GetLatestBeacon(ctx)
+	require.True(t, found)
+	require.Equal(t, exported.Beacons[256], latest)
+}
+
+// Only the beacons at or above the start height are dropped, and the latest
+// height points at the highest beacon that was kept.
+func TestInitGenesis_DropsOnlyBeaconsAtOrAboveStartHeight(t *testing.T) {
+	k, _, testCtx := setupKeeper(t)
+	ctx := testCtx.Ctx.WithBlockHeight(20)
+
+	beacon64 := strings.Repeat("ab", 32)
+	gs := &types.GenesisState{
+		Params: types.DefaultParams(),
+		Beacons: []types.RandomBeacon{
+			{Height: 30, Beacon: beacon64},
+			{Height: 19, Beacon: beacon64},
+			{Height: 20, Beacon: beacon64},
+			{Height: 10, Beacon: beacon64},
+		},
+	}
+	vrf.InitGenesis(ctx, k, gs)
+
+	for height, want := range map[uint64]bool{10: true, 19: true, 20: false, 30: false} {
+		_, found := k.GetBeaconByHeight(ctx, height)
+		require.Equal(t, want, found, "beacon at height %d", height)
+	}
+	latest, found := k.GetLatestHeight(ctx)
+	require.True(t, found)
+	require.Equal(t, uint64(19), latest)
 }

@@ -125,6 +125,57 @@ func TestParamsValidate(t *testing.T) {
 			},
 			expError: false,
 		},
+		{
+			name:     "zero initial annual mint amount",
+			params:   withParams(func(p *types.Params) { p.InitialAnnualMintAmount = math.ZeroInt() }),
+			expError: true,
+		},
+		{
+			name:     "initial annual mint amount of 1 switches emission off",
+			params:   withParams(func(p *types.Params) { p.InitialAnnualMintAmount = math.OneInt() }),
+			expError: false,
+		},
+		{
+			name:     "zero max supply",
+			params:   withParams(func(p *types.Params) { p.MaxSupply = math.ZeroInt() }),
+			expError: true,
+		},
+		{
+			name:     "zero min validator self delegation",
+			params:   withParams(func(p *types.Params) { p.MinValidatorSelfDelegation = math.ZeroInt() }),
+			expError: true,
+		},
+		{
+			name:     "min validator self delegation of 1",
+			params:   withParams(func(p *types.Params) { p.MinValidatorSelfDelegation = math.OneInt() }),
+			expError: false,
+		},
+		{
+			name:     "negative min validator self delegation",
+			params:   withParams(func(p *types.Params) { p.MinValidatorSelfDelegation = math.NewInt(-1) }),
+			expError: true,
+		},
+		{
+			name: "initial annual mint amount above max supply",
+			params: withParams(func(p *types.Params) {
+				p.InitialAnnualMintAmount = p.MaxSupply.AddRaw(1)
+			}),
+			expError: true,
+		},
+		{
+			name: "initial annual mint amount with three extra zeros",
+			params: withParams(func(p *types.Params) {
+				p.InitialAnnualMintAmount = p.InitialAnnualMintAmount.MulRaw(1000)
+			}),
+			expError: true,
+		},
+		{
+			name: "initial annual mint amount equal to max supply",
+			params: withParams(func(p *types.Params) {
+				p.InitialAnnualMintAmount = p.MaxSupply
+			}),
+			expError: false,
+		},
 	}
 
 	for _, tc := range testCases {
@@ -137,6 +188,13 @@ func TestParamsValidate(t *testing.T) {
 			}
 		})
 	}
+}
+
+// withParams returns the default params after applying change.
+func withParams(change func(p *types.Params)) types.Params {
+	p := types.DefaultParams()
+	change(&p)
+	return p
 }
 
 func TestParamsString(t *testing.T) {

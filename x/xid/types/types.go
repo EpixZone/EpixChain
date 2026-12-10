@@ -21,3 +21,10 @@ const (
 	DNSRecordTypeSRV     uint32 = 33
 	DNSRecordTypeEpixNet uint32 = 65280 // Private-use range (RFC 6895) for linked identity discovery
 )
+
+// IsRevoked reports whether an identity record is a revoked one. A record
+// with Active unset and no revocation height or time counts as active, which
+// is how hand-written genesis files have always been imported.
+func (m LinkedIdentity) IsRevoked() bool {
+	return !m.Active && (m.RevokedAt != 0 || m.RevokedAtTime != 0)
+}

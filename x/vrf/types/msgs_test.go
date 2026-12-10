@@ -50,6 +50,14 @@ func TestMsgUpdateParamsValidateBasic(t *testing.T) {
 			},
 			expPass: false,
 		},
+		{
+			name: "invalid - lookback above the maximum",
+			msg: types.MsgUpdateParams{
+				Authority: validAuthority,
+				Params:    types.Params{Enabled: true, LookbackBlocks: types.MaxLookbackBlocks + 1},
+			},
+			expPass: false,
+		},
 	}
 
 	for _, tc := range tests {

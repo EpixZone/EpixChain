@@ -20,6 +20,7 @@ func TestParamsValidate(t *testing.T) {
 		name    string
 		params  types.Params
 		expPass bool
+		expErr  string
 	}{
 		{
 			name:    "valid - default",
@@ -37,19 +38,39 @@ func TestParamsValidate(t *testing.T) {
 			expPass: true,
 		},
 		{
-			name:    "valid - large lookback",
-			params:  types.Params{Enabled: true, LookbackBlocks: math.MaxUint64},
+			name:    "valid - largest lookback",
+			params:  types.Params{Enabled: true, LookbackBlocks: types.MaxLookbackBlocks},
 			expPass: true,
 		},
 		{
 			name:    "invalid - zero lookback",
 			params:  types.Params{Enabled: true, LookbackBlocks: 0},
 			expPass: false,
+			expErr:  "lookback_blocks must be greater than 0",
 		},
 		{
 			name:    "invalid - zero lookback even if disabled",
 			params:  types.Params{Enabled: false, LookbackBlocks: 0},
 			expPass: false,
+			expErr:  "lookback_blocks must be greater than 0",
+		},
+		{
+			name:    "invalid - lookback above the maximum",
+			params:  types.Params{Enabled: true, LookbackBlocks: types.MaxLookbackBlocks + 1},
+			expPass: false,
+			expErr:  "lookback_blocks must be at most 100000",
+		},
+		{
+			name:    "invalid - lookback with extra digits",
+			params:  types.Params{Enabled: true, LookbackBlocks: 2_560_000_000},
+			expPass: false,
+			expErr:  "lookback_blocks must be at most 100000",
+		},
+		{
+			name:    "invalid - largest uint64",
+			params:  types.Params{Enabled: true, LookbackBlocks: math.MaxUint64},
+			expPass: false,
+			expErr:  "lookback_blocks must be at most 100000",
 		},
 	}
 
@@ -60,7 +81,7 @@ func TestParamsValidate(t *testing.T) {
 				require.NoError(t, err)
 			} else {
 				require.Error(t, err)
-				require.Contains(t, err.Error(), "lookback_blocks must be greater than 0")
+				require.Contains(t, err.Error(), tc.expErr)
 			}
 		})
 	}

@@ -56,7 +56,9 @@ message QueryInflationRequest {}
 
 // QueryInflationResponse defines the response type for querying the current inflation rate.
 message QueryInflationResponse {
-  // inflation is the current inflation rate as a percentage
+  // inflation is the current annual emission divided by the current supply,
+  // as a fraction: 0.25 means 25% per year. It is zero once the supply has
+  // reached max_supply.
   string inflation = 1 [
     (cosmos_proto.scalar) = "cosmos.Dec",
     (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec",
@@ -69,7 +71,8 @@ message QueryAnnualProvisionsRequest {}
 
 // QueryAnnualProvisionsResponse defines the response type for querying annual provisions.
 message QueryAnnualProvisionsResponse {
-  // annual_provisions is the current annual provisions
+  // annual_provisions is the current annual emission rate in base units. It
+  // is never more than the room left under max_supply.
   string annual_provisions = 1 [
     (cosmos_proto.scalar) = "cosmos.Int",
     (gogoproto.customtype) = "cosmossdk.io/math.Int",
@@ -95,7 +98,8 @@ message QueryMaxSupplyRequest {}
 
 // QueryMaxSupplyResponse defines the response type for querying max supply.
 message QueryMaxSupplyResponse {
-  // max_supply is the maximum total supply that can ever be minted
+  // max_supply is the ceiling on the total supply of the mint denomination.
+  // Nothing is minted while the supply is at or above it.
   string max_supply = 1 [
     (cosmos_proto.scalar) = "cosmos.Int",
     (gogoproto.customtype) = "cosmossdk.io/math.Int",

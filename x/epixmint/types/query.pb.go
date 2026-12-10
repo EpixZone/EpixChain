@@ -154,7 +154,9 @@ var xxx_messageInfo_QueryInflationRequest proto.InternalMessageInfo
 
 // QueryInflationResponse defines the response type for querying the current inflation rate.
 type QueryInflationResponse struct {
-	// inflation is the current inflation rate as a percentage
+	// inflation is the current annual emission divided by the current supply,
+	// as a fraction: 0.25 means 25% per year. It is zero once the supply has
+	// reached max_supply.
 	Inflation cosmossdk_io_math.LegacyDec `protobuf:"bytes,1,opt,name=inflation,proto3,customtype=cosmossdk.io/math.LegacyDec" json:"inflation"`
 }
 
@@ -230,7 +232,8 @@ var xxx_messageInfo_QueryAnnualProvisionsRequest proto.InternalMessageInfo
 
 // QueryAnnualProvisionsResponse defines the response type for querying annual provisions.
 type QueryAnnualProvisionsResponse struct {
-	// annual_provisions is the current annual provisions
+	// annual_provisions is the current annual emission rate in base units. It
+	// is never more than the room left under max_supply.
 	AnnualProvisions cosmossdk_io_math.Int `protobuf:"bytes,1,opt,name=annual_provisions,json=annualProvisions,proto3,customtype=cosmossdk.io/math.Int" json:"annual_provisions"`
 }
 
@@ -382,7 +385,8 @@ var xxx_messageInfo_QueryMaxSupplyRequest proto.InternalMessageInfo
 
 // QueryMaxSupplyResponse defines the response type for querying max supply.
 type QueryMaxSupplyResponse struct {
-	// max_supply is the maximum total supply that can ever be minted
+	// max_supply is the ceiling on the total supply of the mint denomination.
+	// Nothing is minted while the supply is at or above it.
 	MaxSupply cosmossdk_io_math.Int `protobuf:"bytes,1,opt,name=max_supply,json=maxSupply,proto3,customtype=cosmossdk.io/math.Int" json:"max_supply"`
 }
 
