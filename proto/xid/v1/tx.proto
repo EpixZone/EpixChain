@@ -46,9 +46,16 @@ service Msg {
   // RemoveIdentity deletes a revoked linked identity record from a name,
   // which frees its slot under the per-name record limit.
   rpc RemoveIdentity(MsgRemoveIdentity) returns (MsgRemoveIdentityResponse);
+
+  // CommitName stores a commitment to a name registration. MsgRegisterName
+  // must reveal a commitment that is at least one block old.
+  rpc CommitName(MsgCommitName) returns (MsgCommitNameResponse);
 }
 
-// MsgRegisterName registers a name under a TLD.
+// MsgRegisterName registers a name under a TLD. It must reveal the secret of
+// a MsgCommitName the owner sent at least one block earlier (and at most
+// NameCommitMaxAgeBlocks earlier): sha256(name || 0x00 || tld || 0x00 ||
+// owner (20 bytes) || secret).
 message MsgRegisterName {
   option (cosmos.msg.v1.signer) = "owner";
   option (amino.name) = "cosmos/evm/x/xid/MsgRegisterName";
@@ -56,6 +63,8 @@ message MsgRegisterName {
   string owner = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
   string name = 2;
   string tld = 3;
+  // secret is the 32 random bytes hashed into the commitment.
+  bytes secret = 4;
 }
 
 message MsgRegisterNameResponse {}
@@ -154,6 +163,12 @@ message MsgLinkIdentity {
   string name = 2;
   string tld = 3;
   LinkedIdentity identity = 4 [(gogoproto.nullable) = false];
+  // identity_signature proves that the identity address agrees to the link:
+  // a 65-byte recoverable secp256k1 signature (header 27-30, then r and s)
+  // by the identity's key over the link statement, in the Bitcoin signed
+  // message format EpixNet uses. See types.IdentityLinkStatement. It may be
+  // empty only to re-link an identity that is active on the name.
+  bytes identity_signature = 5;
 }
 
 message MsgLinkIdentityResponse {}
@@ -243,3 +258,17 @@ message MsgRemoveIdentity {
 }
 
 message MsgRemoveIdentityResponse {}
+
+// MsgCommitName commits to a name registration without revealing the name.
+// commitment is sha256(name || 0x00 || tld || 0x00 || owner (20 bytes) ||
+// secret (32 bytes)), with the name and TLD in lowercase.
+message MsgCommitName {
+  option (cosmos.msg.v1.signer) = "owner";
+  option (amino.name) = "cosmos/evm/x/xid/MsgCommitName";
+
+  string owner = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // commitment is 32 bytes.
+  bytes commitment = 2;
+}
+
+message MsgCommitNameResponse {}

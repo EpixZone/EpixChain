@@ -39,7 +39,28 @@ func (msg *MsgRegisterName) ValidateBasic() error {
 	if err := ValidateName(msg.Name); err != nil {
 		return err
 	}
-	return ValidateTLD(msg.Tld)
+	if err := ValidateTLD(msg.Tld); err != nil {
+		return err
+	}
+	return ValidateNameCommitBytes("secret", msg.Secret)
+}
+
+// GetSigners returns the expected signers for MsgCommitName.
+func (msg *MsgCommitName) GetSigners() []sdk.AccAddress {
+	signer, _ := sdk.AccAddressFromBech32(msg.Owner)
+	return []sdk.AccAddress{signer}
+}
+
+// ValidateBasic performs stateless validation for MsgCommitName.
+func (msg *MsgCommitName) ValidateBasic() error {
+	ownerAddr, err := sdk.AccAddressFromBech32(msg.Owner)
+	if err != nil {
+		return err
+	}
+	if err := ValidateOwnerAddress(ownerAddr); err != nil {
+		return err
+	}
+	return ValidateNameCommitBytes("commitment", msg.Commitment)
 }
 
 // GetSigners returns the expected signers for MsgTransferName.
@@ -245,6 +266,11 @@ func (msg *MsgLinkIdentity) ValidateBasic() error {
 	}
 	if err := ValidateLinkedIdentityFields(msg.Identity.Address, msg.Identity.Label); err != nil {
 		return err
+	}
+	// Empty is allowed for re-linking an identity that is active on the
+	// name; the keeper decides (VerifyIdentityLinkProof).
+	if n := len(msg.IdentitySignature); n != 0 && n != IdentitySignatureLength {
+		return ErrInvalidIdentityProof.Wrapf("identity signature must be empty or %d bytes, got %d", IdentitySignatureLength, n)
 	}
 	return ValidateRlnCommitment(msg.Identity.RlnCommitment)
 }

@@ -1,6 +1,7 @@
 package keeper_test
 
 import (
+	xidtestutil "github.com/cosmos/evm/x/xid/testutil"
 	"github.com/cosmos/evm/x/xid/types"
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
@@ -34,14 +35,14 @@ func (s *MsgServerTestSuite) TestPrimaryNameEvents_OnRegisterAndTransfer() {
 
 	// bob's first name becomes his primary name
 	events := s.eventsOf("xid_primary_name_set", func() {
-		_, err := s.keeper.RegisterName(s.ctx, &types.MsgRegisterName{Owner: s.bob.String(), Name: "bob", Tld: "epix"})
+		_, err := s.keeper.RegisterName(s.ctx, xidtestutil.CommitForTest(s.ctx, s.keeper, &types.MsgRegisterName{Owner: s.bob.String(), Name: "bob", Tld: "epix"}))
 		s.Require().NoError(err)
 	})
 	s.Require().Equal([]map[string]string{primary(s.bob, "bob", "epix")}, events)
 
 	// a second name does not change it
 	events = s.eventsOf("xid_primary_name_set", func() {
-		_, err := s.keeper.RegisterName(s.ctx, &types.MsgRegisterName{Owner: s.bob.String(), Name: "bob2", Tld: "epix"})
+		_, err := s.keeper.RegisterName(s.ctx, xidtestutil.CommitForTest(s.ctx, s.keeper, &types.MsgRegisterName{Owner: s.bob.String(), Name: "bob2", Tld: "epix"}))
 		s.Require().NoError(err)
 	})
 	s.Require().Empty(events)

@@ -20,7 +20,8 @@ import (
 // A write also emits the Cosmos events of the equivalent Msg, through the
 // same keeper functions the Msg server uses, next to its EVM log.
 
-// Register handles the register(name, tld) function.
+// Register handles the register(name, tld, secret) function. It reveals
+// the secret of a commitName the caller sent at least one block earlier.
 // The registration fee is deducted directly from the caller's bank balance
 // and burned via the xID module account.
 func (p Precompile) Register(
@@ -30,8 +31,8 @@ func (p Precompile) Register(
 	method *abi.Method,
 	args []interface{},
 ) ([]byte, error) {
-	if len(args) != 2 {
-		return nil, fmt.Errorf("expected 2 arguments, got %d", len(args))
+	if len(args) != 3 {
+		return nil, fmt.Errorf("expected 3 arguments, got %d", len(args))
 	}
 
 	name, ok := args[0].(string)
@@ -43,18 +44,24 @@ func (p Precompile) Register(
 		return nil, fmt.Errorf("invalid argument type for tld: %T", args[1])
 	}
 
+	secret, ok := args[2].([32]byte)
+	if !ok {
+		return nil, fmt.Errorf("invalid argument type for secret: %T", args[2])
+	}
+
 	caller := contract.Caller()
 	callerAddr := sdk.AccAddress(caller.Bytes())
 	name, tld = types.NormalizeName(name), types.NormalizeTLD(tld)
 
-	msg := &types.MsgRegisterName{Owner: callerAddr.String(), Name: name, Tld: tld}
+	msg := &types.MsgRegisterName{Owner: callerAddr.String(), Name: name, Tld: tld, Secret: secret[:]}
 	if err := msg.ValidateBasic(); err != nil {
 		return nil, err
 	}
 
-	// Delegate to the keeper which handles validation, fee collection
-	// (SendCoinsFromAccountToModule), burning (BurnCoins), and storage.
-	primarySet, err := p.xidKeeper.RegisterNameRecord(ctx, callerAddr, tld, name)
+	// Delegate to the keeper which consumes the commitment and handles
+	// validation, fee collection (SendCoinsFromAccountToModule), burning
+	// (BurnCoins), and storage.
+	primarySet, err := p.xidKeeper.RegisterNameWithCommit(ctx, callerAddr, tld, name, secret[:])
 	if err != nil {
 		return nil, err
 	}
@@ -365,8 +372,8 @@ func (p Precompile) LinkIdentity(
 	method *abi.Method,
 	args []interface{},
 ) ([]byte, error) {
-	if len(args) != 5 {
-		return nil, fmt.Errorf("expected 5 arguments, got %d", len(args))
+	if len(args) != 6 {
+		return nil, fmt.Errorf("expected 6 arguments, got %d", len(args))
 	}
 
 	name, ok := args[0].(string)
@@ -391,6 +398,12 @@ func (p Precompile) LinkIdentity(
 	if !ok {
 		return nil, fmt.Errorf("invalid argument type for rlnCommitment: %T", args[4])
 	}
+	// The identity's signature over the link statement (see
+	// types.IdentityLinkStatement), proving that it agrees to the link.
+	identitySignature, ok := args[5].([]byte)
+	if !ok {
+		return nil, fmt.Errorf("invalid argument type for identitySignature: %T", args[5])
+	}
 
 	caller := contract.Caller()
 	callerAddr := sdk.AccAddress(caller.Bytes())
@@ -401,7 +414,9 @@ func (p Precompile) LinkIdentity(
 		Label:         label,
 		RlnCommitment: rlnCommitment,
 	}
-	msg := &types.MsgLinkIdentity{Owner: callerAddr.String(), Name: name, Tld: tld, Identity: identity}
+	msg := &types.MsgLinkIdentity{
+		Owner: callerAddr.String(), Name: name, Tld: tld, Identity: identity, IdentitySignature: identitySignature,
+	}
 	if err := msg.ValidateBasic(); err != nil {
 		return nil, err
 	}
@@ -413,6 +428,10 @@ func (p Precompile) LinkIdentity(
 	}
 	if record.Owner != callerAddr.String() {
 		return nil, fmt.Errorf("caller is not the owner of %s.%s", name, tld)
+	}
+
+	if err := p.xidKeeper.VerifyIdentityLinkProof(ctx, callerAddr.String(), tld, name, identityAddress, identitySignature); err != nil {
+		return nil, err
 	}
 
 	if err := p.xidKeeper.SetLinkedIdentityEntry(ctx, tld, name, identity); err != nil {
@@ -667,4 +686,105 @@ func (p Precompile) UpdateContentRoot(
 	_ []interface{},
 ) ([]byte, error) {
 	return nil, fmt.Errorf("updateContentRoot is deprecated; content root is auto-computed from active linked identities")
+}
+
+// CommitName handles the commitName(commitment) function: the first step of
+// a registration. commitment is
+// sha256(abi.encodePacked(name, bytes1(0), tld, bytes1(0), msg.sender, secret)),
+// and register(name, tld, secret) reveals it from the next block on.
+func (p Precompile) CommitName(
+	ctx sdk.Context,
+	contract *vm.Contract,
+	stateDB vm.StateDB,
+	method *abi.Method,
+	args []interface{},
+) ([]byte, error) {
+	if len(args) != 1 {
+		return nil, fmt.Errorf("expected 1 argument, got %d", len(args))
+	}
+	commitment, ok := args[0].([32]byte)
+	if !ok {
+		return nil, fmt.Errorf("invalid argument type for commitment: %T", args[0])
+	}
+
+	caller := contract.Caller()
+	callerAddr := sdk.AccAddress(caller.Bytes())
+
+	msg := &types.MsgCommitName{Owner: callerAddr.String(), Commitment: commitment[:]}
+	if err := msg.ValidateBasic(); err != nil {
+		return nil, err
+	}
+
+	if err := p.xidKeeper.StoreNameCommit(ctx, callerAddr, commitment[:]); err != nil {
+		return nil, err
+	}
+
+	if err := p.EmitNameCommitted(ctx, stateDB, caller, commitment); err != nil {
+		return nil, err
+	}
+
+	return method.Outputs.Pack(true)
+}
+
+// SetRlnCommitment handles the setRlnCommitment(name, tld, identityAddress,
+// rlnCommitment) function: the name's owner sets (or, with "", clears) an
+// active linked identity's RLN commitment.
+func (p Precompile) SetRlnCommitment(
+	ctx sdk.Context,
+	contract *vm.Contract,
+	stateDB vm.StateDB,
+	method *abi.Method,
+	args []interface{},
+) ([]byte, error) {
+	if len(args) != 4 {
+		return nil, fmt.Errorf("expected 4 arguments, got %d", len(args))
+	}
+
+	name, ok := args[0].(string)
+	if !ok {
+		return nil, fmt.Errorf("invalid argument type for name: %T", args[0])
+	}
+	tld, ok := args[1].(string)
+	if !ok {
+		return nil, fmt.Errorf("invalid argument type for tld: %T", args[1])
+	}
+	identityAddress, ok := args[2].(string)
+	if !ok {
+		return nil, fmt.Errorf("invalid argument type for identityAddress: %T", args[2])
+	}
+	rlnCommitment, ok := args[3].(string)
+	if !ok {
+		return nil, fmt.Errorf("invalid argument type for rlnCommitment: %T", args[3])
+	}
+
+	caller := contract.Caller()
+	callerAddr := sdk.AccAddress(caller.Bytes())
+	name, tld = types.NormalizeName(name), types.NormalizeTLD(tld)
+
+	msg := &types.MsgSetRlnCommitment{
+		Owner: callerAddr.String(), Name: name, Tld: tld, Address: identityAddress, Commitment: rlnCommitment,
+	}
+	if err := msg.ValidateBasic(); err != nil {
+		return nil, err
+	}
+
+	record, found := p.xidKeeper.GetNameRecord(ctx, tld, name)
+	if !found {
+		return nil, fmt.Errorf("%s.%s not found", name, tld)
+	}
+	if record.Owner != callerAddr.String() {
+		return nil, fmt.Errorf("caller is not the owner of %s.%s", name, tld)
+	}
+
+	// Emits xid_rln_commitment_set, like the Msg server.
+	if err := p.xidKeeper.SetRlnCommitmentEntry(ctx, tld, name, identityAddress, rlnCommitment); err != nil {
+		return nil, err
+	}
+	p.xidKeeper.UpdateDomainInTree(ctx, tld, name)
+
+	if err := p.EmitRlnCommitmentSet(ctx, stateDB, name, tld, identityAddress, rlnCommitment); err != nil {
+		return nil, err
+	}
+
+	return method.Outputs.Pack(true)
 }

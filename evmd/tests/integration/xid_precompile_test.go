@@ -20,6 +20,7 @@ import (
 	"github.com/cosmos/evm/testutil/keyring"
 	testutiltypes "github.com/cosmos/evm/testutil/types"
 	evmtypes "github.com/cosmos/evm/x/vm/types"
+	xidtestutil "github.com/cosmos/evm/x/xid/testutil"
 	xidtypes "github.com/cosmos/evm/x/xid/types"
 
 	"github.com/cosmos/cosmos-sdk/baseapp"
@@ -128,7 +129,17 @@ func TestXIDPrecompileTxEventsAndPrimaryNameLogs(t *testing.T) {
 	aliceAcc, bobAcc := n.keyring.GetAccAddr(0).String(), n.keyring.GetAccAddr(1).String()
 	commitment := strings.Repeat("0", 63) + "7"
 
-	res := n.callXID(0, xidprecompile.RegisterMethod, "alice", "epix")
+	// Registration takes two blocks: the commitment, then the reveal.
+	var secret [32]byte
+	copy(secret[:], strings.Repeat("s", 32))
+	var commitment32 [32]byte
+	copy(commitment32[:], xidtypes.ComputeNameCommitment("alice", "epix", alice.Bytes(), secret[:]))
+	res := n.callXID(0, xidprecompile.CommitNameMethod, commitment32)
+	require.Equal(t, []map[string]string{
+		{"type": "xid_name_committed", "owner": aliceAcc, "commitment": hex.EncodeToString(commitment32[:])},
+	}, xidEvents(res))
+
+	res = n.callXID(0, xidprecompile.RegisterMethod, "alice", "epix", secret)
 	events := xidEvents(res)
 	require.Len(t, events, 2)
 	require.Equal(t, "xid_name_registered", events[0]["type"])
@@ -140,14 +151,17 @@ func TestXIDPrecompileTxEventsAndPrimaryNameLogs(t *testing.T) {
 		{"type": "xid_dns_record_set", "name": "alice.epix", "value": "hello", "record_type": "16", "ttl": "300"},
 	}, xidEvents(res))
 
-	res = n.callXID(0, xidprecompile.LinkIdentityMethod, "alice", "epix", "epix1device", "phone", commitment)
+	// The identity signs the link statement with the network's chain ID.
+	device := xidtestutil.NewTestIdentity("integration-device")
+	proof := device.LinkProof(n.network.GetChainID(), "alice", "epix", aliceAcc)
+	res = n.callXID(0, xidprecompile.LinkIdentityMethod, "alice", "epix", device.Address, "phone", commitment, proof)
 	events = xidEvents(res)
 	require.Len(t, events, 3)
 	require.Equal(t, map[string]string{
-		"type": "xid_rln_commitment_set", "name": "alice.epix", "address": "epix1device", "commitment": commitment, "previous_commitment": "",
+		"type": "xid_rln_commitment_set", "name": "alice.epix", "address": device.Address, "commitment": commitment, "previous_commitment": "",
 	}, events[0])
 	require.Equal(t, map[string]string{
-		"type": "xid_identity_linked", "name": "alice.epix", "address": "epix1device", "label": "phone", "rln_commitment": commitment,
+		"type": "xid_identity_linked", "name": "alice.epix", "address": device.Address, "label": "phone", "rln_commitment": commitment,
 	}, events[1])
 	require.Equal(t, "xid_content_root_updated", events[2]["type"])
 

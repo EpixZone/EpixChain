@@ -23,13 +23,27 @@ func (k Keeper) RegisterName(goCtx context.Context, msg *types.MsgRegisterName) 
 		return nil, err
 	}
 
-	if _, err := k.RegisterNameRecord(ctx, ownerAddr, tld, name); err != nil {
+	if _, err := k.RegisterNameWithCommit(ctx, ownerAddr, tld, name, msg.Secret); err != nil {
 		return nil, err
 	}
 
 	k.UpdateDomainInTree(ctx, tld, name)
 
 	return &types.MsgRegisterNameResponse{}, nil
+}
+
+// CommitName handles MsgCommitName
+func (k Keeper) CommitName(goCtx context.Context, msg *types.MsgCommitName) (*types.MsgCommitNameResponse, error) {
+	ctx := sdk.UnwrapSDKContext(goCtx)
+
+	ownerAddr, err := sdk.AccAddressFromBech32(msg.Owner)
+	if err != nil {
+		return nil, err
+	}
+	if err := k.StoreNameCommit(ctx, ownerAddr, msg.Commitment); err != nil {
+		return nil, err
+	}
+	return &types.MsgCommitNameResponse{}, nil
 }
 
 // TransferName handles MsgTransferName
@@ -211,6 +225,10 @@ func (k Keeper) LinkIdentity(goCtx context.Context, msg *types.MsgLinkIdentity) 
 	}
 	if record.Owner != msg.Owner {
 		return nil, errorsmod.Wrapf(types.ErrNotOwner, "sender %s is not the owner", msg.Owner)
+	}
+
+	if err := k.VerifyIdentityLinkProof(ctx, msg.Owner, tld, name, msg.Identity.Address, msg.IdentitySignature); err != nil {
+		return nil, err
 	}
 
 	if err := k.SetLinkedIdentityEntry(ctx, tld, name, msg.Identity); err != nil {

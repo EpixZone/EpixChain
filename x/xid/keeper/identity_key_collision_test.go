@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 
+	xidtestutil "github.com/cosmos/evm/x/xid/testutil"
 	"github.com/cosmos/evm/x/xid/types"
 )
 
@@ -39,7 +40,7 @@ func (s *IdentityLimitsTestSuite) recordAtKeyOf(address string) types.LinkedIden
 // An address that was never linked must not read another address's record
 // just because the two share a key.
 func (s *IdentityLimitsTestSuite) TestSharedKey_ReadsCompareTheStoredAddress() {
-	const linked, other = "epix1linkeddevice", "epix1neverlinked"
+	linked, other := xidtestutil.TestIdentityAddress("linkeddevice"), xidtestutil.TestIdentityAddress("neverlinked")
 
 	for _, legacyEntry := range []bool{false, true} {
 		s.SetupTest()
@@ -72,7 +73,7 @@ func (s *IdentityLimitsTestSuite) TestSharedKey_ReadsCompareTheStoredAddress() {
 // A write through the other address must not replace, revoke, remove or
 // change the record of the linked address.
 func (s *IdentityLimitsTestSuite) TestSharedKey_WritesDoNotTouchAnotherAddressRecord() {
-	const linked, other = "epix1linkeddevice", "epix1neverlinked"
+	linked, other := xidtestutil.TestIdentityAddress("linkeddevice"), xidtestutil.TestIdentityAddress("neverlinked")
 	commitment := strings.Repeat("0", 63) + "5"
 
 	for _, legacyEntry := range []bool{false, true} {
@@ -110,7 +111,7 @@ func (s *IdentityLimitsTestSuite) TestSharedKey_WritesDoNotTouchAnotherAddressRe
 // address. It names the address, also when the entry was written before
 // v0.7.6, so another address with the same key cannot take it over.
 func (s *IdentityLimitsTestSuite) TestSharedKey_RemovedAddressKeepsItsEntry() {
-	const removed, other = "epix1removeddevice", "epix1neverlinked"
+	removed, other := xidtestutil.TestIdentityAddress("removeddevice"), xidtestutil.TestIdentityAddress("neverlinked")
 
 	for _, legacyEntry := range []bool{false, true} {
 		s.SetupTest()

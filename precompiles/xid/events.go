@@ -22,6 +22,8 @@ const (
 	EventIdentityRemoved    = "IdentityRemoved"
 	EventContentRootUpdated = "ContentRootUpdated"
 	EventPrimaryNameSet     = "PrimaryNameSet"
+	EventNameCommitted      = "NameCommitted"
+	EventRlnCommitmentSet   = "RlnCommitmentSet"
 )
 
 // EmitNameRegistered emits a NameRegistered event to the EVM state DB.
@@ -327,6 +329,58 @@ func (p Precompile) EmitContentRootUpdated(
 	stateDB.AddLog(&ethtypes.Log{
 		Address:     p.Address(),
 		Topics:      topics,
+		Data:        packed,
+		BlockNumber: uint64(ctx.BlockHeight()), //nolint:gosec // G115
+	})
+
+	return nil
+}
+
+// EmitNameCommitted emits a NameCommitted event to the EVM state DB.
+func (p Precompile) EmitNameCommitted(
+	ctx sdk.Context,
+	stateDB vm.StateDB,
+	owner common.Address,
+	commitment [32]byte,
+) error {
+	event := p.Events[EventNameCommitted]
+
+	ownerTopic, err := cmn.MakeTopic(owner)
+	if err != nil {
+		return err
+	}
+
+	packed, err := event.Inputs.NonIndexed().Pack(commitment)
+	if err != nil {
+		return err
+	}
+
+	stateDB.AddLog(&ethtypes.Log{
+		Address:     p.Address(),
+		Topics:      []common.Hash{event.ID, ownerTopic},
+		Data:        packed,
+		BlockNumber: uint64(ctx.BlockHeight()), //nolint:gosec // G115
+	})
+
+	return nil
+}
+
+// EmitRlnCommitmentSet emits an RlnCommitmentSet event to the EVM state DB.
+func (p Precompile) EmitRlnCommitmentSet(
+	ctx sdk.Context,
+	stateDB vm.StateDB,
+	name, tld, identityAddress, rlnCommitment string,
+) error {
+	event := p.Events[EventRlnCommitmentSet]
+
+	packed, err := event.Inputs.NonIndexed().Pack(name, tld, identityAddress, rlnCommitment)
+	if err != nil {
+		return err
+	}
+
+	stateDB.AddLog(&ethtypes.Log{
+		Address:     p.Address(),
+		Topics:      []common.Hash{event.ID},
 		Data:        packed,
 		BlockNumber: uint64(ctx.BlockHeight()), //nolint:gosec // G115
 	})
