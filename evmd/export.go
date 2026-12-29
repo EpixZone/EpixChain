@@ -234,6 +234,12 @@ func (app *EVMD) prepForZeroHeightGenesis(ctx sdk.Context, jailAllowedAddrs []st
 		log.Fatal(err)
 	}
 
+	// A consensus key rotation that is still waiting to be applied is tied to
+	// a height of this chain. Move it to the first blocks of the new one.
+	if err := app.StakingKeeper.PrepareConsKeyRotationsForZeroHeightExport(ctx); err != nil {
+		log.Fatal(err)
+	}
+
 	/* Handle slashing state. */
 
 	// reset start height on signing infos

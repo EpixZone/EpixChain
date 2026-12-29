@@ -282,6 +282,11 @@ configure_chain_params() {
     # Set staking denomination
     jq --arg denom "$DENOM" '.app_state.staking.params.bond_denom = $denom' "$GENESIS" > "$TMP_GENESIS" && mv "$TMP_GENESIS" "$GENESIS"
 
+    # From v0.8.0 the staking params carry a key rotation fee, which has to be
+    # in the bond denom and is 1 EPIX on mainnet. A genesis made by an older
+    # binary has no such field and must not get one.
+    jq --arg denom "$DENOM" 'if .app_state.staking.params | has("key_rotation_fee") then .app_state.staking.params.key_rotation_fee = {denom: $denom, amount: "1000000000000000000"} else . end' "$GENESIS" > "$TMP_GENESIS" && mv "$TMP_GENESIS" "$GENESIS"
+
     # Set crisis module denomination
     jq --arg denom "$DENOM" '.app_state.crisis.constant_fee.denom = $denom' "$GENESIS" > "$TMP_GENESIS" && mv "$TMP_GENESIS" "$GENESIS"
 
