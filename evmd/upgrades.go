@@ -9,7 +9,9 @@ import (
 	storetypes "github.com/cosmos/cosmos-sdk/store/v2/types"
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	"github.com/cosmos/cosmos-sdk/types/module"
+	authtypes "github.com/cosmos/cosmos-sdk/x/auth/types"
 	banktypes "github.com/cosmos/cosmos-sdk/x/bank/types"
+	stakingtypes "github.com/cosmos/cosmos-sdk/x/staking/types"
 	upgradetypes "github.com/cosmos/cosmos-sdk/x/upgrade/types"
 
 	cmtproto "github.com/cometbft/cometbft/proto/tendermint/types"
@@ -65,6 +67,36 @@ const UpgradeName_v0_7_5 = "v0.7.5"
 // precompile writes update the tree incrementally instead of rebuilding it,
 // and removes the attestations earlier binaries left behind for old digests.
 const UpgradeName_v0_7_6 = "v0.7.6"
+
+// UpgradeName_v0_8_0 moves the chain to cosmos/evm v0.8.0: Cosmos SDK v0.54
+// to v0.55, CometBFT v0.39 to v0.40 and ibc-go v11.1 to v11.3.
+//
+// The release changes consensus rules (CometBFT v0.40 leaves nil precommits
+// out of the block time median, x/staking gains consensus key rotation) and
+// runs three module migrations, so every validator has to switch on the same
+// height.
+//
+// No store keys change: EpixChain v0.7.x mounts none of the params,
+// protocolpool and precisebank stores that the cosmos/evm migration guide
+// lists for deletion (precisebank went away in the v0.7.0 upgrade). The
+// migrations are x/auth 6 to 7, x/staking 5 to 6 and x/feegrant 2 to 3. The
+// IBC modules keep their consensus versions and migrate nothing.
+//
+// Besides the migrations the handler sets the staking key rotation fee (see
+// keyRotationFeeV080), creates the module account that fee is burned from
+// (see ensureKeyRotationFeePool) and gives back a send sequence to the IBC
+// channels that lost theirs in the v0.7.0 upgrade (see
+// restoreIBCSendSequences).
+const UpgradeName_v0_8_0 = "v0.8.0"
+
+// keyRotationFeeV080 is the fee a validator pays, and the chain burns, to
+// rotate its consensus key: 1 EPIX.
+//
+// The x/staking 5 to 6 migration sets the fee to 1,000,000 base units of the
+// bond denom. That is one whole token on a chain with six decimals and
+// 10^-12 EPIX here, so the v0.8.0 handler replaces it. Governance can change
+// it with a staking MsgUpdateParams.
+var keyRotationFeeV080 = math.NewIntWithDecimal(1, 18)
 
 // xidAttestationPruneLimit is the most attestation keys the v0.7.6 upgrade
 // deletes in its block.
@@ -389,6 +421,42 @@ func (app *EVMD) RegisterUpgradeHandlers() {
 		},
 	)
 
+	// No store keys change (see UpgradeName_v0_8_0), so there is no store
+	// loader for this upgrade further down.
+	app.UpgradeKeeper.SetUpgradeHandler(
+		UpgradeName_v0_8_0,
+		func(ctx context.Context, _ upgradetypes.Plan, fromVM module.VersionMap) (module.VersionMap, error) {
+			sdkCtx := sdk.UnwrapSDKContext(ctx)
+			sdkCtx.Logger().Info("Starting EpixChain v0.7.6 -> v0.8.0 upgrade (cosmos/evm v0.8.0)...")
+			sdkCtx.Logger().Info("- Cosmos SDK v0.54 -> v0.55, CometBFT v0.39 -> v0.40, ibc-go v11.1 -> v11.3")
+			sdkCtx.Logger().Info("- module migrations: x/auth 6 -> 7, x/staking 5 -> 6, x/feegrant 2 -> 3")
+
+			vm, err := app.ModuleManager.RunMigrations(ctx, app.Configurator(), fromVM)
+			if err != nil {
+				return nil, err
+			}
+
+			stakingParams, err := app.StakingKeeper.GetParams(ctx)
+			if err != nil {
+				return nil, fmt.Errorf("failed to read staking params: %w", err)
+			}
+			stakingParams.KeyRotationFee = sdk.NewCoin(stakingParams.BondDenom, keyRotationFeeV080)
+			if err := app.StakingKeeper.SetParams(ctx, stakingParams); err != nil {
+				return nil, fmt.Errorf("failed to set the staking key rotation fee: %w", err)
+			}
+			sdkCtx.Logger().Info("- staking key rotation fee set", "fee", stakingParams.KeyRotationFee.String())
+
+			app.ensureKeyRotationFeePool(sdkCtx)
+
+			restored, removed := app.restoreIBCSendSequences(sdkCtx)
+			sdkCtx.Logger().Info("- IBC send sequences restored from the keys v0.5.x wrote", "channels", restored, "old_keys_removed", removed)
+			app.logIBCSequences(sdkCtx)
+
+			sdkCtx.Logger().Info("EpixChain v0.8.0 upgrade complete")
+			return vm, nil
+		},
+	)
+
 	upgradeInfo, err := app.UpgradeKeeper.ReadUpgradeInfoFromDisk()
 	if err != nil {
 		panic(err)
@@ -423,6 +491,33 @@ func (app *EVMD) RegisterUpgradeHandlers() {
 		app.SetStoreLoader(upgradetypes.UpgradeStoreLoader(upgradeInfo.Height, &storeUpgrades))
 	}
 
+}
+
+// ensureKeyRotationFeePool makes sure the account at the address of the
+// staking key rotation fee pool is that module account.
+//
+// The staking module creates the account the first time a validator rotates
+// its consensus key, and refuses to if an account of another kind is already
+// at the address. Until this upgrade the address is not blocked, so anyone
+// can create a plain account there by sending it coins, and from then on
+// every rotation would fail. Creating the module account here closes that. An
+// account that is already there is turned into the module account and keeps
+// its number, sequence and balance.
+func (app *EVMD) ensureKeyRotationFeePool(ctx sdk.Context) {
+	addr := authtypes.NewModuleAddress(stakingtypes.KeyRotationFeePoolName)
+
+	switch account := app.AccountKeeper.GetAccount(ctx, addr).(type) {
+	case nil:
+		// GetModuleAccount creates the account when there is none.
+		app.AccountKeeper.GetModuleAccount(ctx, stakingtypes.KeyRotationFeePoolName)
+		ctx.Logger().Info("- created the staking key rotation fee pool account", "address", addr.String())
+	case sdk.ModuleAccountI:
+		// Already the module account.
+	default:
+		base := authtypes.NewBaseAccount(addr, nil, account.GetAccountNumber(), account.GetSequence())
+		app.AccountKeeper.SetModuleAccount(ctx, authtypes.NewModuleAccount(base, stakingtypes.KeyRotationFeePoolName, authtypes.Burner))
+		ctx.Logger().Info("- turned the account at the staking key rotation fee pool address into the module account", "address", addr.String())
+	}
 }
 
 // applyRecoveryFix contains the actual recovery logic for v0.5.1/v0.5.2 upgrades
