@@ -395,7 +395,7 @@ test-rpc-compat-stop:
 
 .PHONY: localnet-start localnet-stop localnet-build-env localnet-build-nodes test-rpc-compat test-rpc-compat-stop mocks
 
-test-system: build-v06 build
+test-system: build-v06 build-v07 build
 	mkdir -p ./tests/systemtests/binaries/
 	cp $(BUILDDIR)/epixd ./tests/systemtests/binaries/
 	cd tests/systemtests/Counter && forge build
@@ -418,6 +418,18 @@ build-v06:
 		&& cp $(BUILDDIR)/epixd ./tests/systemtests/binaries/v0.6; \
 	status=$$?; \
 	git checkout -- $(EVMD_DIR)/go.mod $(EVMD_DIR)/go.sum; \
+	git checkout -; \
+	exit $$status
+
+# EpixChain v0.7.6 (the release mainnet runs before the v0.8.0 upgrade) builds
+# with its tagged go.mod/go.sum as is.
+V07_TAG := v0.7.6
+
+build-v07:
+	mkdir -p ./tests/systemtests/binaries/v0.7
+	git checkout $(V07_TAG)
+	make build && cp $(BUILDDIR)/epixd ./tests/systemtests/binaries/v0.7; \
+	status=$$?; \
 	git checkout -; \
 	exit $$status
 

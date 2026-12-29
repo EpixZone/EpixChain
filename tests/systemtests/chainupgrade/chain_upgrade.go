@@ -25,8 +25,13 @@ const (
 	// The gov upgrade name must match a handler registered in evmd/upgrades.go.
 	// EpixChain's pre-v0.7 release (v0.6.x codebase) is tagged v0.5.5; the
 	// migration off it into the cosmos/evm v0.7 codebase is UpgradeName_v0_7_0
-	// ("v0.7.0"), which also deletes the precisebank store — the real "v6->v7".
-	upgradeName = "v0.7.0"
+	// ("v0.7.0"), which also deletes the precisebank store. Its handler runs
+	// every module migration, so one step takes a v0.5.5 chain to the current
+	// binary.
+	upgradeNameFromV06 = "v0.7.0"
+	// UpgradeName_v0_8_0: the v0.7.x line (Cosmos SDK v0.54) to the current
+	// binary (Cosmos SDK v0.55).
+	upgradeNameFromV07 = "v0.8.0"
 
 	// Contended-account workload — multiple senders, single recipient.
 	// SendEthLegacyTx hard-codes the recipient to acc3 and the value to 1000 wei,
@@ -37,8 +42,25 @@ const (
 	contendedTxValue   = int64(1000)
 )
 
-// RunChainUpgrade exercises an on-chain software upgrade using the injected shared suite.
-func RunChainUpgrade(t *testing.T, base *suite.BaseTestSuite) {
+// RunChainUpgradeFromV06 upgrades a chain started on the EpixChain v0.5.5
+// binary (the cosmos/evm v0.6 codebase) to the current binary in one step.
+// CometBFT v0.38 has no app mempool, so that chain starts on the flood mempool.
+func RunChainUpgradeFromV06(t *testing.T, base *suite.BaseTestSuite) {
+	t.Helper()
+	runChainUpgrade(t, base, "v0.6", "flood", upgradeNameFromV06)
+}
+
+// RunChainUpgradeFromV07 upgrades a chain started on the EpixChain v0.7.6
+// binary to the current binary. v0.7.6 refuses to start with the EVM mempool
+// unless config.toml sets the app mempool.
+func RunChainUpgradeFromV07(t *testing.T, base *suite.BaseTestSuite) {
+	t.Helper()
+	runChainUpgrade(t, base, "v0.7", "app", upgradeNameFromV07)
+}
+
+// runChainUpgrade exercises an on-chain software upgrade using the injected
+// shared suite. The legacy binary is read from binaries/<legacyBinaryDir>/epixd.
+func runChainUpgrade(t *testing.T, base *suite.BaseTestSuite, legacyBinaryDir, legacyMempoolType, upgradeName string) {
 	t.Helper()
 
 	base.SetupTest(t)
@@ -53,10 +75,11 @@ func RunChainUpgrade(t *testing.T, base *suite.BaseTestSuite) {
 	currentBranchBinary := sut.ExecBinary()
 	currentInitializer := sut.TestnetInitializer()
 
-	legacyBinary := systest.WorkDir + "/binaries/v0.6/evmd"
+	legacyBinary := systest.WorkDir + "/binaries/" + legacyBinaryDir + "/epixd"
 	systest.Sut.SetExecBinary(legacyBinary)
 	systest.Sut.SetTestnetInitializer(systest.InitializerWithBinary(legacyBinary, systest.Sut))
 	systest.Sut.SetupChain()
+	base.ModifyCometMempool(t, legacyMempoolType)
 
 	votingPeriod := 5 * time.Second // enough time to vote
 	sut.ModifyGenesisJSON(t, systest.SetGovVotingPeriod(t, votingPeriod))
@@ -113,9 +136,9 @@ func RunChainUpgrade(t *testing.T, base *suite.BaseTestSuite) {
 	sut.SetTestnetInitializer(currentInitializer)
 	// Keep Comet and app mempool settings in sync for the upgraded binary startup.
 	base.ModifyCometMempool(t, "app")
-	// Use the shared default args (pins EVM chain ID to 4221 so the eth client
-	// can sign valid txs — v0.7's default EVM chain ID differs from v0.6 — and
-	// enables the JSON-RPC namespaces the contended-account workload needs).
+	// Use the shared default args (pins EVM chain ID to 4221 instead of the
+	// default 262144 so the eth client can sign valid txs, and enables the
+	// JSON-RPC namespaces the contended-account workload needs).
 	sut.StartChain(t, suite.DefaultNodeArgs()...)
 
 	require.Equal(t, upgradeHeight+1, sut.CurrentHeight())

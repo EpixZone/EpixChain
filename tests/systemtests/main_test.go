@@ -90,6 +90,10 @@ func TestAccountAbstractionEIP7702SameBlock(t *testing.T) {
 /*
 * Chain Upgrade Tests
  */
-func TestChainUpgrade(t *testing.T) {
-	suite.RunWithSharedSuite(t, chainupgrade.RunChainUpgrade)
+func TestChainUpgradeFromV06(t *testing.T) {
+	suite.RunWithSharedSuite(t, chainupgrade.RunChainUpgradeFromV06)
+}
+
+func TestChainUpgradeFromV07(t *testing.T) {
+	suite.RunWithSharedSuite(t, chainupgrade.RunChainUpgradeFromV07)
 }
