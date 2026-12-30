@@ -41,7 +41,18 @@ func (app *EVMD) ExportAppStateAndValidators(forZeroHeight bool, jailAllowedAddr
 		return servertypes.ExportedApp{}, err
 	}
 
-	validators, err := staking.WriteValidators(ctx, app.StakingKeeper)
+	// A zero-height genesis starts a chain at height 1, and staking InitGenesis
+	// there keeps a validator on its old consensus key until a pending key
+	// rotation applies (PrepareConsKeyRotationsForZeroHeightExport moved it to
+	// height 3). The validator list has to be written from the same height, or
+	// it names the new key and InitChain rejects the genesis. Only this call
+	// moves: the modules above export at the last committed height (x/epixmint
+	// reads its place in the emission schedule from it).
+	validatorsCtx := ctx
+	if forZeroHeight {
+		validatorsCtx = ctx.WithBlockHeight(height)
+	}
+	validators, err := staking.WriteValidators(validatorsCtx, app.StakingKeeper)
 	return servertypes.ExportedApp{
 		AppState:        appState,
 		Validators:      validators,
