@@ -21,7 +21,7 @@ mkdir -p ./tests/systemtests/binaries
 cp ./build/epixd ./tests/systemtests/binaries
 ```
 
-`make build-v06` and `make build-v07` build the v0.6.0 and v0.7.5 tags into `tests/systemtests/binaries/v0.6` and
+`make build-v06` and `make build-v07` build the v0.5.5 and v0.7.6 tags into `tests/systemtests/binaries/v0.6` and
 `tests/systemtests/binaries/v0.7`. The chain upgrade tests start a chain on one of these legacy binaries and upgrade it
 to the current binary.
 

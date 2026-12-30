@@ -10,13 +10,12 @@ import (
 
 	cmtproto "github.com/cometbft/cometbft/proto/tendermint/types"
 
-	ibctransfertypes "github.com/cosmos/ibc-go/v11/modules/apps/transfer/types"
-	channeltypes "github.com/cosmos/ibc-go/v11/modules/core/04-channel/types"
-	ibcexported "github.com/cosmos/ibc-go/v11/modules/core/exported"
-
 	testconstants "github.com/cosmos/evm/testutil/constants"
 	erc20types "github.com/cosmos/evm/x/erc20/types"
 	evmtypes "github.com/cosmos/evm/x/vm/types"
+	ibctransfertypes "github.com/cosmos/ibc-go/v11/modules/apps/transfer/types"
+	channeltypes "github.com/cosmos/ibc-go/v11/modules/core/04-channel/types"
+	ibcexported "github.com/cosmos/ibc-go/v11/modules/core/exported"
 
 	"cosmossdk.io/core/header"
 	"cosmossdk.io/math"
@@ -227,6 +226,15 @@ func removeKeyRotationFeePool(t *testing.T, app *EVMD, ctx sdk.Context) sdk.AccA
 // rotation fee pool as a module account that may burn, and returns it.
 func requireKeyRotationFeePool(t *testing.T, app *EVMD, ctx sdk.Context) sdk.ModuleAccountI {
 	t.Helper()
+
+	// The account has to be in state already. GetAccount only reads, where the
+	// module account lookup below would create a missing account and hide an
+	// upgrade that did not.
+	stored := app.AccountKeeper.GetAccount(ctx, authtypes.NewModuleAddress(stakingtypes.KeyRotationFeePoolName))
+	require.NotNil(t, stored, "the upgrade left no account at the key rotation fee pool address")
+	storedModuleAccount, isModuleAccount := stored.(sdk.ModuleAccountI)
+	require.True(t, isModuleAccount, "the account at the key rotation fee pool address is a %T", stored)
+	require.Equal(t, []string{authtypes.Burner}, storedModuleAccount.GetPermissions())
 
 	// This is the lookup the staking module does when a validator rotates its
 	// key. It panics if the account at the address is not a module account.

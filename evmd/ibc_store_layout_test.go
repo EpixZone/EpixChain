@@ -8,15 +8,14 @@ import (
 
 	cmtproto "github.com/cometbft/cometbft/proto/tendermint/types"
 
+	testconstants "github.com/cosmos/evm/testutil/constants"
+	evmtypes "github.com/cosmos/evm/x/vm/types"
 	transfertypes "github.com/cosmos/ibc-go/v11/modules/apps/transfer/types"
 	clienttypes "github.com/cosmos/ibc-go/v11/modules/core/02-client/types"
 	connectiontypes "github.com/cosmos/ibc-go/v11/modules/core/03-connection/types"
 	channeltypes "github.com/cosmos/ibc-go/v11/modules/core/04-channel/types"
 	ibcexported "github.com/cosmos/ibc-go/v11/modules/core/exported"
 	ibctm "github.com/cosmos/ibc-go/v11/modules/light-clients/07-tendermint"
-
-	testconstants "github.com/cosmos/evm/testutil/constants"
-	evmtypes "github.com/cosmos/evm/x/vm/types"
 
 	"cosmossdk.io/math"
 
@@ -82,7 +81,7 @@ func TestIBCStateStaysWhereMainnetKeepsIt(t *testing.T) {
 	app.TransferKeeper.SetTotalEscrowForDenom(ctx, sdk.NewCoin("aepix", math.NewInt(42)))
 	app.TransferKeeper.SetPort(ctx, port)
 
-	uint64Value := func(v uint64) []byte { return sdk.Uint64ToBigEndian(v) }
+	uint64Value := sdk.Uint64ToBigEndian
 
 	// The ibc store. A nil want only requires the key to be there.
 	for _, tc := range []struct {

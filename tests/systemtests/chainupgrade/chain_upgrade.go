@@ -80,9 +80,15 @@ func runChainUpgrade(t *testing.T, base *suite.BaseTestSuite, legacyBinaryDir, l
 	systest.Sut.SetTestnetInitializer(systest.InitializerWithBinary(legacyBinary, systest.Sut))
 	systest.Sut.SetupChain()
 	base.ModifyCometMempool(t, legacyMempoolType)
+	// the block interval SetupTest gives the chain of every other test
+	base.ModifyConsensusTimeout(t, (2 * time.Second).String())
 
-	votingPeriod := 5 * time.Second // enough time to vote
-	sut.ModifyGenesisJSON(t, systest.SetGovVotingPeriod(t, votingPeriod))
+	// The legacy binary writes a genesis without the test denom metadata, and
+	// refuses to start on it.
+	// Long enough for the four vote transactions to land (they take a few
+	// blocks), short enough to end before the upgrade height.
+	votingPeriod := 20 * time.Second
+	sut.ModifyGenesisJSON(t, suite.TestGenesisMutator(t), systest.SetGovVotingPeriod(t, votingPeriod))
 
 	sut.StartChain(t, fmt.Sprintf("--halt-height=%d", upgradeHeight+1), "--chain-id=local-4221", "--minimum-gas-prices=0.00atest")
 
@@ -102,13 +108,14 @@ func runChainUpgrade(t *testing.T, base *suite.BaseTestSuite, legacyBinaryDir, l
   }
  ],
  "metadata": "ipfs://CID",
- "deposit": "100000000stake",
+ "deposit": "100000000atest",
  "title": "my upgrade",
  "summary": "testing"
 }`, govAddr, upgradeName, upgradeHeight)
 	rsp := cli.SubmitGovProposal(proposal, "--fees=10000000000000000000atest", "--from=node0")
 	systest.RequireTxSuccess(t, rsp)
-	raw := cli.CustomQuery("q", "gov", "proposals", "--depositor", cli.GetKeyAddr("node0"))
+	// the chain is new, so the upgrade proposal is the only one
+	raw := cli.CustomQuery("q", "gov", "proposals")
 	proposals := gjson.Get(raw, "proposals.#.id").Array()
 	require.NotEmpty(t, proposals, raw)
 	proposalID := proposals[len(proposals)-1].String()
@@ -141,7 +148,8 @@ func runChainUpgrade(t *testing.T, base *suite.BaseTestSuite, legacyBinaryDir, l
 	// JSON-RPC namespaces the contended-account workload needs).
 	sut.StartChain(t, suite.DefaultNodeArgs()...)
 
-	require.Equal(t, upgradeHeight+1, sut.CurrentHeight())
+	// the chain is past the upgrade height (how far depends on the block interval)
+	require.GreaterOrEqual(t, sut.CurrentHeight(), upgradeHeight+1)
 
 	// smoke test to make sure the chain still functions.
 	cli = systest.NewCLIWrapper(t, sut, systest.Verbose)
