@@ -1,0 +1,18 @@
+{
+  "messages": [
+    {
+      "@type": "/cosmos.upgrade.v1beta1.MsgSoftwareUpgrade",
+      "authority": "epix10d07y265gmmuvt4z0w9aw880jnsr700j0fas3g",
+      "plan": {
+        "name": "v0.8.0",
+        "height": "SET_THE_UPGRADE_HEIGHT",
+        "info": "https://github.com/EpixZone/EpixChain/releases/tag/v0.8.0"
+      }
+    }
+  ],
+  "metadata": "EpixChain v0.8.0 Upgrade Proposal",
+  "deposit": "5000000000000000000000aepix",
+  "title": "EpixChain v0.8.0 Upgrade: Cosmos SDK v0.55, CometBFT v0.40 and IBC Channel Repair",
+  "summary": "What changes:\n- EpixChain moves to Cosmos EVM v0.8.0, with Cosmos SDK v0.55.2, CometBFT v0.40.1 and ibc-go v11.3.0. This brings the security fixes of those releases, including the CometBFT block time fix.\n- Validators can replace their consensus key without leaving the validator set. The fee is 1 EPIX, which is burned.\n- IBC channel-1 and channel-2 can send again. They were opened under v0.5.x, which stored their send sequence where later releases do not look, so transfers out of them have failed since. The upgrade restores the sequence. channel-0 (Osmosis) is not touched, and no client, connection, channel or packet state changes.\n- The governance v1beta1 query endpoints are removed. Use the v1 endpoints.\n\nValidators: read docs/migrations/epix_v0.7.6_to_v0.8.0.md before the upgrade height. Set double_sign_check_height = 0, and build the fallback binary next to the v0.8.0 binary.",
+  "expedited": true
+}
