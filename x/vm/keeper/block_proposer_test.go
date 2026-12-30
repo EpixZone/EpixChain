@@ -57,6 +57,44 @@ func (suite *KeeperTestSuite) TestGetCoinbaseAddress() {
 			malleate: func() {
 				suite.stakingKeeper.On("GetValidatorByConsAddr", mock.Anything, proposerConsAddr).
 					Return(stakingtypes.Validator{}, stakingtypes.ErrNoValidatorFound).Once()
+				suite.stakingKeeper.On("GetRotationLockedConsAddr", mock.Anything, proposerConsAddr).
+					Return(stakingtypes.ConsAddrLockType(0), sdk.ValAddress(nil), false, nil).Once()
+			},
+			expectedAddr: common.Address{},
+			expectedErr:  true,
+		},
+		{
+			name:         "success - proposer signs with a consensus key whose rotation is not indexed yet",
+			proposerAddr: proposerConsAddr,
+			malleate: func() {
+				suite.stakingKeeper.On("GetValidatorByConsAddr", mock.Anything, proposerConsAddr).
+					Return(stakingtypes.Validator{}, stakingtypes.ErrNoValidatorFound).Once()
+				suite.stakingKeeper.On("GetRotationLockedConsAddr", mock.Anything, proposerConsAddr).
+					Return(stakingtypes.ConsAddrLockPendingTo, valAddr, true, nil).Once()
+			},
+			expectedAddr: common.BytesToAddress(valAddr.Bytes()),
+			expectedErr:  false,
+		},
+		{
+			name:         "a consensus key a validator rotated away from is not a proposer",
+			proposerAddr: proposerConsAddr,
+			malleate: func() {
+				suite.stakingKeeper.On("GetValidatorByConsAddr", mock.Anything, proposerConsAddr).
+					Return(stakingtypes.Validator{}, stakingtypes.ErrNoValidatorFound).Once()
+				suite.stakingKeeper.On("GetRotationLockedConsAddr", mock.Anything, proposerConsAddr).
+					Return(stakingtypes.ConsAddrLockRotatedFrom, valAddr, true, nil).Once()
+			},
+			expectedAddr: common.Address{},
+			expectedErr:  true,
+		},
+		{
+			name:         "the old key of a pending rotation is not resolved through the rotation lock",
+			proposerAddr: proposerConsAddr,
+			malleate: func() {
+				suite.stakingKeeper.On("GetValidatorByConsAddr", mock.Anything, proposerConsAddr).
+					Return(stakingtypes.Validator{}, stakingtypes.ErrNoValidatorFound).Once()
+				suite.stakingKeeper.On("GetRotationLockedConsAddr", mock.Anything, proposerConsAddr).
+					Return(stakingtypes.ConsAddrLockPendingFrom, valAddr, true, nil).Once()
 			},
 			expectedAddr: common.Address{},
 			expectedErr:  true,

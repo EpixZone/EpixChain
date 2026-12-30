@@ -548,6 +548,36 @@ func (mr *MockStakingKeeperMockRecorder) BondDenom(ctx any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "BondDenom", reflect.TypeOf((*MockStakingKeeper)(nil).BondDenom), ctx)
 }
 
+// GetAllDelegatorDelegations mocks base method.
+func (m *MockStakingKeeper) GetAllDelegatorDelegations(ctx context.Context, delegator types.AccAddress) ([]types2.Delegation, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetAllDelegatorDelegations", ctx, delegator)
+	ret0, _ := ret[0].([]types2.Delegation)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetAllDelegatorDelegations indicates an expected call of GetAllDelegatorDelegations.
+func (mr *MockStakingKeeperMockRecorder) GetAllDelegatorDelegations(ctx, delegator any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetAllDelegatorDelegations", reflect.TypeOf((*MockStakingKeeper)(nil).GetAllDelegatorDelegations), ctx, delegator)
+}
+
+// GetAllUnbondingDelegations mocks base method.
+func (m *MockStakingKeeper) GetAllUnbondingDelegations(ctx context.Context, delegator types.AccAddress) ([]types2.UnbondingDelegation, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetAllUnbondingDelegations", ctx, delegator)
+	ret0, _ := ret[0].([]types2.UnbondingDelegation)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetAllUnbondingDelegations indicates an expected call of GetAllUnbondingDelegations.
+func (mr *MockStakingKeeperMockRecorder) GetAllUnbondingDelegations(ctx, delegator any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetAllUnbondingDelegations", reflect.TypeOf((*MockStakingKeeper)(nil).GetAllUnbondingDelegations), ctx, delegator)
+}
+
 // GetHistoricalInfo mocks base method.
 func (m *MockStakingKeeper) GetHistoricalInfo(ctx context.Context, height int64) (types2.HistoricalInfo, error) {
 	m.ctrl.T.Helper()
@@ -561,6 +591,38 @@ func (m *MockStakingKeeper) GetHistoricalInfo(ctx context.Context, height int64)
 func (mr *MockStakingKeeperMockRecorder) GetHistoricalInfo(ctx, height any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetHistoricalInfo", reflect.TypeOf((*MockStakingKeeper)(nil).GetHistoricalInfo), ctx, height)
+}
+
+// GetRedelegations mocks base method.
+func (m *MockStakingKeeper) GetRedelegations(ctx context.Context, delegator types.AccAddress, maxRetrieve uint16) ([]types2.Redelegation, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetRedelegations", ctx, delegator, maxRetrieve)
+	ret0, _ := ret[0].([]types2.Redelegation)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetRedelegations indicates an expected call of GetRedelegations.
+func (mr *MockStakingKeeperMockRecorder) GetRedelegations(ctx, delegator, maxRetrieve any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetRedelegations", reflect.TypeOf((*MockStakingKeeper)(nil).GetRedelegations), ctx, delegator, maxRetrieve)
+}
+
+// GetRotationLockedConsAddr mocks base method.
+func (m *MockStakingKeeper) GetRotationLockedConsAddr(ctx context.Context, consAddr types.ConsAddress) (types2.ConsAddrLockType, types.ValAddress, bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetRotationLockedConsAddr", ctx, consAddr)
+	ret0, _ := ret[0].(types2.ConsAddrLockType)
+	ret1, _ := ret[1].(types.ValAddress)
+	ret2, _ := ret[2].(bool)
+	ret3, _ := ret[3].(error)
+	return ret0, ret1, ret2, ret3
+}
+
+// GetRotationLockedConsAddr indicates an expected call of GetRotationLockedConsAddr.
+func (mr *MockStakingKeeperMockRecorder) GetRotationLockedConsAddr(ctx, consAddr any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetRotationLockedConsAddr", reflect.TypeOf((*MockStakingKeeper)(nil).GetRotationLockedConsAddr), ctx, consAddr)
 }
 
 // GetValidatorByConsAddr mocks base method.
