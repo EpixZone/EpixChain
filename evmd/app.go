@@ -907,6 +907,10 @@ func NewExampleApp(
 		// set global evm variables from KV store
 		vmModule.HydrateGlobals(ctx)
 
+		// Only the block time fallback build acts here, and only on a node
+		// that stopped at the v0.8.0 upgrade height.
+		app.acceptOldBlockTimeAtPendingUpgrade(ctx)
+
 		if app.topHoldersEnabled {
 			app.startTopHoldersRefresher()
 		}

@@ -101,6 +101,31 @@ build: go.sum $(BUILDDIR)/
 	@cd $(EVMD_DIR) && CGO_ENABLED="1" \
 	  go build $(BUILD_FLAGS) -o $(BUILDDIR)/$(EXAMPLE_BINARY) $(EVMD_MAIN_PKG)
 
+# Fallback binary for the v0.8.0 upgrade block. Build and run it only if the
+# stock v0.8.0 binary stops at the upgrade height with "invalid block time"
+# (see docs/migrations/epix_v0.7.6_to_v0.8.0.md). It is the same code with one
+# CometBFT patch that lets the block at the upgrade height carry the block
+# time rule of CometBFT v0.39, the version that built it.
+V080_FALLBACK_CMT_VERSION := v0.40.1
+V080_FALLBACK_CMT_DIR     := $(BUILDDIR)/cometbft-v080-blocktime-fallback
+V080_FALLBACK_MODFILE     := go.v080-blocktime-fallback.mod
+
+build-v080-blocktime-fallback: go.sum $(BUILDDIR)/
+	@test "$(TMVERSION)" = "$(V080_FALLBACK_CMT_VERSION)" || \
+	  { echo "the patch is for CometBFT $(V080_FALLBACK_CMT_VERSION), go.mod has $(TMVERSION)" >&2; exit 1; }
+	@rm -rf $(V080_FALLBACK_CMT_DIR)
+	@cp -r "$$(cd $(EVMD_DIR) && go list -m -f '{{.Dir}}' github.com/cometbft/cometbft)" $(V080_FALLBACK_CMT_DIR)
+	@chmod -R u+w $(V080_FALLBACK_CMT_DIR)
+	@cd $(V080_FALLBACK_CMT_DIR) && patch -p1 --quiet < $(CURDIR)/scripts/v080-blocktime-fallback/cometbft-v0.40.1.patch
+	@cd $(EVMD_DIR) && cp go.mod $(V080_FALLBACK_MODFILE) && cp go.sum $(V080_FALLBACK_MODFILE:.mod=.sum) \
+	  && go mod edit -modfile=$(V080_FALLBACK_MODFILE) -replace github.com/cometbft/cometbft=$(V080_FALLBACK_CMT_DIR)
+	@echo "🏗️  Building the block time fallback binary to $(BUILDDIR)/$(EXAMPLE_BINARY)-v080-blocktime-fallback ..."
+	@cd $(EVMD_DIR) && CGO_ENABLED="1" \
+	  go build -modfile=$(V080_FALLBACK_MODFILE) -tags "$(build_tags) v080_blocktime_fallback" \
+	    -ldflags '$(ldflags) -X github.com/cosmos/cosmos-sdk/version.Version=$(VERSION)-blocktime-fallback' -trimpath \
+	    -o $(BUILDDIR)/$(EXAMPLE_BINARY)-v080-blocktime-fallback $(EVMD_MAIN_PKG); \
+	  status=$$?; rm -f $(V080_FALLBACK_MODFILE) $(V080_FALLBACK_MODFILE:.mod=.sum); exit $$status
+
 # Cross-compile for Linux AMD64
 build-linux:
 	GOOS=linux GOARCH=amd64 $(MAKE) build
