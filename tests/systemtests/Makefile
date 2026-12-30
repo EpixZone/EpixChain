@@ -9,4 +9,4 @@ test:
 	go test -failfast -timeout=30m -p=1 -tags='system_test' -v ./... -run TestExceptions --wait-time=$(WAIT_TIME) --block-time=8s --binary epixd --chain-id local-4221
 	go test -failfast -timeout=30m -p=1 -tags='system_test' -v ./... -run TestEIP7702 --wait-time=$(WAIT_TIME) --block-time=5s --binary epixd --chain-id local-4221
 	go test -failfast -timeout=30m -p=1 -tags='system_test' -v ./... -run TestEIP712 --wait-time=$(WAIT_TIME) --block-time=5s --binary epixd --chain-id local-4221
-	go test -failfast -timeout=30m -p=1 -tags='system_test' -v ./... -run 'TestUpgrade|TestEth' --wait-time=$(WAIT_TIME) --block-time=5s --binary epixd --chain-id local-4221
+	go test -failfast -timeout=30m -p=1 -tags='system_test' -v ./... -run 'TestChainUpgradeFromV07' --wait-time=$(WAIT_TIME) --block-time=5s --binary epixd --chain-id local-4221

@@ -1,0 +1,92 @@
+--- a/state/median_time_v039.go
++++ b/state/median_time_v039.go
+@@ -0,0 +1,78 @@
++package state
++
++import (
++	"fmt"
++	"sync/atomic"
++	"time"
++
++	"github.com/cometbft/cometbft/types"
++	cmttime "github.com/cometbft/cometbft/types/time"
++)
++
++// EpixChain patch, not part of upstream CometBFT.
++//
++// CometBFT v0.39 stamped a block with the weighted median of the timestamps
++// of every precommit in the last commit that was not absent, nil precommits
++// included. From v0.40 only precommits for the block count, and validation
++// accepts nothing else. A chain that moves from v0.39 to v0.40 at a software
++// upgrade height has one block built under the old rule that the new binary
++// must validate: the block at the upgrade height, which the old binary stored
++// before it halted. If its last commit holds a nil precommit that shifts the
++// median, stock v0.40 rejects it with "invalid block time" and no node can
++// start.
++//
++// With this patch the application can name that one height. For a block at
++// exactly that height, the v0.39 median is accepted too. Every other height,
++// and block proposal at every height, is unchanged.
++
++// v039MedianTimeHeight is the single height whose block may carry the v0.39
++// median time. Zero means none.
++var v039MedianTimeHeight atomic.Int64
++
++// AcceptV039MedianTimeAt lets the block at the given height validate with the
++// v0.39 median time. A height of zero or less turns the allowance off.
++func AcceptV039MedianTimeAt(height int64) {
++	if height < 0 {
++		height = 0
++	}
++	v039MedianTimeHeight.Store(height)
++}
++
++// V039MedianTimeHeight returns the height set by AcceptV039MedianTimeAt, or zero.
++func V039MedianTimeHeight() int64 {
++	return v039MedianTimeHeight.Load()
++}
++
++// timeIsV039MedianAtAcceptedHeight reports whether the block is at the
++// accepted height and its time is the v0.39 median of its last commit.
++func timeIsV039MedianAtAcceptedHeight(block *types.Block, lastValidators *types.ValidatorSet) bool {
++	height := v039MedianTimeHeight.Load()
++	if height <= 0 || block.Height != height {
++		return false
++	}
++	v039Time, err := MedianTimeV039(block.LastCommit, lastValidators)
++	return err == nil && block.Time.Equal(v039Time)
++}
++
++// MedianTimeV039 computes the median time as CometBFT v0.39 did: every
++// precommit that is not absent counts, a nil precommit included, and the
++// crossing is inclusive.
++func MedianTimeV039(commit *types.Commit, validators *types.ValidatorSet) (time.Time, error) {
++	weightedTimes := make([]*cmttime.WeightedTime, len(commit.Signatures))
++	totalVotingPower := int64(0)
++
++	for i, commitSig := range commit.Signatures {
++		if commitSig.BlockIDFlag == types.BlockIDFlagAbsent {
++			continue
++		}
++		_, validator := validators.GetByAddress(commitSig.ValidatorAddress)
++		if validator == nil {
++			return time.Time{}, fmt.Errorf("commit validator not found in validator set: %X",
++				commitSig.ValidatorAddress)
++		}
++		totalVotingPower += validator.VotingPower
++		weightedTimes[i] = cmttime.NewWeightedTime(commitSig.Timestamp, validator.VotingPower)
++	}
++
++	return cmttime.WeightedMedianLegacy(weightedTimes, totalVotingPower), nil
++}
+--- a/state/validation.go
++++ b/state/validation.go
+@@ -147,7 +147,7 @@
+ 			if err != nil {
+ 				return fmt.Errorf("error validating block while calculating legacy median time: %w", err)
+ 			}
+-			if !block.Time.Equal(legacyTime) {
++			if !block.Time.Equal(legacyTime) && !timeIsV039MedianAtAcceptedHeight(block, state.LastValidators) {
+ 				return fmt.Errorf("invalid block time. Expected %v, got %v",
+ 					medianTime,
+ 					block.Time,

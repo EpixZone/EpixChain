@@ -196,6 +196,17 @@ func (s *BaseTestSuite) SetupTest(t *testing.T, opts ...TestSetupConfigOption) {
 	s.AwaitNBlocks(t, 2)
 }
 
+// TestGenesisMutator returns the genesis edits SetupTest makes (the "atest"
+// denom metadata and EVM denom, the gov deposit denoms, the minimum validator
+// self-delegation), for a chain that is set up without SetupTest, such as the
+// chain the upgrade tests start on a legacy binary. ModifyGenesisJSON starts
+// from the genesis the chain was set up with on every call, so pass this in
+// the same call as any other edit.
+func TestGenesisMutator(t *testing.T) func(genesis []byte) []byte {
+	t.Helper()
+	return setupTestDenomMetadata(t)
+}
+
 // LockChain acquires exclusive control over the underlying chain lifecycle.
 func (s *BaseTestSuite) LockChain() {
 	s.chainMu.Lock()

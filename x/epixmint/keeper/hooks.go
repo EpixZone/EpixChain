@@ -78,6 +78,12 @@ func (Hooks) AfterValidatorRemoved(context.Context, sdk.ConsAddress, sdk.ValAddr
 	return nil
 }
 
+// AfterValidatorConsKeyUpdated does nothing. A consensus key rotation keeps
+// the validator and its min_self_delegation, so there is nothing to check.
+func (Hooks) AfterValidatorConsKeyUpdated(context.Context, sdk.ConsAddress, sdk.ConsAddress, sdk.ValAddress) error {
+	return nil
+}
+
 // AfterValidatorBonded does nothing.
 func (Hooks) AfterValidatorBonded(context.Context, sdk.ConsAddress, sdk.ValAddress) error {
 	return nil
